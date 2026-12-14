@@ -21,3 +21,4 @@ requests>=2.31.0
 # Test & Verification Suite
 pytest>=7.4.0
 
+pyserial>=3.5

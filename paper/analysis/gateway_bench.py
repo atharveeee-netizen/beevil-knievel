@@ -16,6 +16,8 @@ for r in range(ROUNDS):
         t0 = time.perf_counter()
         conn.request("POST", "/api/v1/telemetry", body, {"Content-Type": "application/json"})
         resp = conn.getresponse(); data = json.loads(resp.read())
+        if resp.status != 200 or data.get("status") != "SUCCESS":
+            raise RuntimeError(f"Unexpected gateway reply: {resp.status} {data}")
         lat.append((time.perf_counter() - t0) * 1000)
         if h in (12, 45, 88):
             diag_special.setdefault(h, set()).add(data.get("diagnosis"))

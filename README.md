@@ -4,20 +4,19 @@
 *Department of Electronics and Communication Engineering, Malaviya National Institute of Technology Jaipur, Rajasthan, India*  
 
 [![CI](https://github.com/atharveeee-netizen/beevil-knievel/actions/workflows/ci.yml/badge.svg)](https://github.com/atharveeee-netizen/beevil-knievel/actions)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![IEEE Conference Paper](https://img.shields.io/badge/Paper-IEEE%20Conference-blue.svg)](paper/main.tex)
-[![Q1 Journal Manuscript (COMPAG)](https://img.shields.io/badge/Manuscript-Elsevier%20COMPAG%20Ready-green.svg)](paper_q1/manuscript_leakage/main.tex)
+[![Q1 Journal Manuscript (COMPAG)](https://img.shields.io/badge/Manuscript-Elsevier%20COMPAG%20Draft-blue.svg)](paper_q1/manuscript_leakage/main.tex)
 
 ---
 
 ## 1. Overview
 
-This repository provides the complete, reproducible research artifact for an edge-native, multi-modal honeybee (*Apis mellifera*) colony monitoring system. The edge node comprises a Nordic Semiconductor nRF52840 (ARM Cortex-M4F) and Semtech SX1262 LoRa transceiver, capturing in-comb acoustics (INMP441 MEMS microphone), brood temperature (DS18B20 1-Wire), and ambient microclimate (SHTC3 I2C). Telemetry is packaged into a collision-free 36-byte binary payload (Frame v2) and ingested by a Raspberry Pi 3B+ gateway equipped with a Waveshare SX1262 LoRa HAT.
+Beevil Knievel combines bench firmware for the nRF52840, a Python gateway, demonstration interfaces and offline research pipelines. The sketch assembles a 36-byte v2 structure and logs readings over USB. End-to-end radio reception, microphone capture, board power and field performance remain unverified.
 
-We evaluate an 8-band biological acoustic representation, INT8 TinyML quantization, multi-modal feature fusion, and Page CUSUM change-point anomaly detection under a preregistered 15-fold Stratified Group $k$-Fold evaluation ($k=5$, 3 random seeds) with strict physical colony isolation.
+The historical feature table contains 306 inspections. In 13 rows, missing frame counts were encoded as zero. On the 293 inspections with numeric counts, pooled held-out-hive balanced accuracy was 85.81% for climate and 85.82% for fusion. See [the sensitivity analysis](paper/results/inspection_sensitivity.json) and [host checks](HOST_VALIDATION.md). Historical results need reanalysis before use in a submission.
 
 > [!IMPORTANT]
-> **Hard Constraint — Zero Live Apiary Deployment**: The monitoring system described here was **not deployed in an active apiary**. In adherence to scientific integrity, all biological evaluations are conducted exclusively on real, verified, public field datasets (MSPB and Zenodo 1321278). Hardware claims are bounded by firmware execution, analytical physics models, and bench test protocols.
+> **No live apiary deployment.** The processed MSPB table comes from third-party field observations. Host checks use simulated UART traffic, synthetic signals and six unlabelled recordings. Radio and energy budgets are models.
 
 ---
 
@@ -53,10 +52,10 @@ Every empirical claim in this repository is explicitly tagged with its operation
 | **Statistical Significance (Friedman/t-test)** | Tested ($p = 0.0011$) | `REAL_PUBLIC_DATASET` | [`paper_q1/results/statistical_tests.json`](paper_q1/results/statistical_tests.json) |
 | **Anti-Leakage Label Shuffle Test** | Verified ($48.88\% \pm 3.73\%$) | `REAL_PUBLIC_DATASET` | [`paper_q1/results/label_shuffle_test.json`](paper_q1/results/label_shuffle_test.json) |
 | **INT8 Quantization Parity ($\Delta = +0.32\%$)** | Evaluated (15 Folds) | `NUMERICAL_SIMULATION` | [`paper_q1/results/edge_quantization.json`](paper_q1/results/edge_quantization.json) |
-| **DSP Golden Vectors (8 Bands, Hann FFT)** | Verified on Host | `NUMERICAL_SIMULATION` | [`paper_q1/results/golden_vectors_parity.json`](paper_q1/results/golden_vectors_parity.json) |
+| **DSP output agreement** | Python vs compiled C++ | `HOST_CPP_CMSIS_DSP` | [host report](paper/results/host_parity.json) |
 | **Page CUSUM Anomaly Detection** | Evaluated (14 Queen Events) | `REAL_PUBLIC_DATASET` | [`paper_q1/results/cusum_eval.json`](paper_q1/results/cusum_eval.json) |
 | **LoRa PHY Link Budget (Canopy 0.62 km)** | Analytical (Two-Ray + ITU) | `ANALYTICAL_MODEL` | [`paper_q1/results/analytical_link_budget.json`](paper_q1/results/analytical_link_budget.json) |
-| **Node Firmware Logic (Frame v2)** | Verified on Silicon | `REAL_SILICON` | [`firmware/src/main.cpp`](firmware/src/main.cpp) |
+| **Node Firmware Logic (Frame v2)** | Unverified: no bring-up evidence recorded | `PENDING_HARDWARE_BENCH` | [`firmware/src/main.cpp`](firmware/src/main.cpp) |
 | **Conducted RF Sensitivity Test** | Pending Bench Test | `PENDING_HARDWARE_BENCH` | [`paper_q1/human_tasks/03_conducted_lora_attenuation_test.md`](paper_q1/human_tasks/03_conducted_lora_attenuation_test.md) |
 | **Dynamic Current Profiling (PPK2/DSO)** | Pending Bench Test | `PENDING_HARDWARE_BENCH` | [`paper_q1/human_tasks/02_hardware_bench_measurements.md`](paper_q1/human_tasks/02_hardware_bench_measurements.md) |
 | **Temperature 2-Point Calibration** | Pending Bench Test | `PENDING_HARDWARE_BENCH` | [`paper_q1/human_tasks/04_temperature_sensor_2point_calibration.md`](paper_q1/human_tasks/04_temperature_sensor_2point_calibration.md) |
@@ -89,7 +88,7 @@ beevil-knievel/
 ├── archive/                  # [LEGACY] Archived competition files & mock scripts (not in paper)
 ├── CITATION.cff              # Machine-readable citation metadata
 ├── LIMITATIONS.md            # Comprehensive scientific limitations & disclosures
-└── LICENSE                   # MIT License
+└── LICENSE                   # Repository terms
 ```
 
 ---
@@ -131,7 +130,7 @@ graph TD
 
 No third-party proprietary data is redistributed in this repository. All datasets are ingested directly from verified scientific repositories and validated via [`data/MANIFEST.csv`](data/MANIFEST.csv):
 
-1. **MSPB (D4)**: *MSPB: a longitudinal multi-sensor dataset with phenotypic trait measurements from honey bees* (Québec, Canada). Zhu, Abdollahi, Maucourt et al., *Scientific Data* 11, 888 (2024). DOI: [10.1038/s41597-024-03695-1](https://doi.org/10.1038/s41597-024-03695-1). Licence: **CC-BY 4.0**.
+1. **MSPB (D4)**: *MSPB: a longitudinal multi-sensor dataset with phenotypic trait measurements from honey bees* (Québec, Canada). Zhu, Abdollahi, Maucourt et al., *Scientific Data* 11, 860 (2024). DOI: [10.1038/s41597-024-03695-1](https://doi.org/10.1038/s41597-024-03695-1). Licence: **CC-BY 4.0**.
 2. **Zenodo Record 1321278 (D2)**: *NU-Hive Honey Bee Audio Dataset*. Nolasco et al. (2018). DOI: [10.5281/zenodo.1321278](https://doi.org/10.5281/zenodo.1321278). Licence: **CC-BY 4.0**.
 
 Download and verify datasets:
@@ -155,7 +154,9 @@ python -m venv .venv
 # On Linux:
 source .venv/bin/activate
 
-pip install -r requirements-lock.txt
+pip install -r requirements.txt
+# The full training and quantization pipeline also needs PyTorch.
+pip install torch
 ```
 
 ### Execution Map
@@ -164,7 +165,7 @@ pip install -r requirements-lock.txt
 | **Fast Verification** | `python -m paper_q1.run smoke` | Pytest console output | < 2 min |
 | **Forensic Audit** | `python -m paper_q1.run audit` | [`paper_q1/results/data_audit.json`](paper_q1/results/data_audit.json) | < 30 s |
 | **Frozen Splits** | `python -m paper_q1.run splits` | [`paper_q1/splits/t4_mspb_splits.json`](paper_q1/splits/t4_mspb_splits.json) | < 15 s |
-| **DSP Features** | `python -m paper_q1.run features` | `data/processed/mspb_colony_strength_features.csv` | ~3 min |
+| **Python reference tones** | `python -m paper_q1.run features` | `paper_q1/results/golden_vectors_parity.json` | ~3 min |
 | **Model Benchmarks**| `python -m paper_q1.run train` | [`paper_q1/results/main_results.json`](paper_q1/results/main_results.json) | ~4 min |
 | **Edge Quantization**| `python -m paper_q1.run quantize` | [`firmware/config/tinyml_weights.h`](firmware/config/tinyml_weights.h) | < 30 s |
 | **Statistical Tests**| `python -m paper_q1.run stats` | [`paper_q1/results/statistical_tests.json`](paper_q1/results/statistical_tests.json) | < 1 min |
@@ -179,7 +180,7 @@ pip install -r requirements-lock.txt
 The node firmware is implemented in C++ for PlatformIO targeting the Nordic nRF52840:
 
 ```bash
-cd firmware
+# Run from the repository root
 pio run -e wiscore_rak4631
 # Connect node via USB:
 pio run -e wiscore_rak4631 -t upload
@@ -204,7 +205,7 @@ A complete disclosure of operational boundaries is maintained in [`LIMITATIONS.m
 1. **Zero Field Deployment**: No live colonies were instrumented; all findings derive from public datasets and bench characterization.
 2. **Hive Enclosure Acoustic Transfer**: Inter-hive box resonance differences remain an unmodelled variable across differing wooden hive designs.
 3. **Subspecies Generalizability**: Public corpora focus on European honeybees (*A. mellifera*); tropical subspecies (*A. cerana*) require retuned band edges.
-4. **RF Canopy Attenuation**: Dense foliage attenuates 865 MHz signals, limiting range to 0.58–0.92 km compared to theoretical line-of-sight.
+4. **RF Canopy Attenuation**: Dense foliage attenuates 865 MHz signals, limiting range to 0.62–0.96 km compared to theoretical line-of-sight.
 5. **Cold Battery Derating**: Sub-zero winter temperatures increase cell internal resistance, reducing effective runtime.
 
 ---
@@ -235,11 +236,11 @@ Machine-readable citation metadata is provided in [`CITATION.cff`](CITATION.cff)
 
 ---
 
-## 12. Licence & Open Science
+## 12. Licence and attribution
 
-- **Source Code**: [MIT Licence](LICENSE).
+- See [the repository terms](LICENSE) for the current proprietary notice.
 - **Public Datasets**: Retain their original licences (CC-BY 4.0 for MSPB and Zenodo 1321278).
-- **AI-Assistance Disclosure**: Parts of the code and documentation were drafted with agentic AI assistance and verified and audited by the authors.
+- AI tools assisted with code and manuscript drafting. Author review and the final disclosure remain pending.
 
 ---
 

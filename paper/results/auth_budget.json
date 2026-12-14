@@ -1,0 +1,43 @@
+{
+  "provenance": "ANALYTICAL_MODEL",
+  "assumed_voltage": 3.3,
+  "scope": "TX at assumed 45 or 92 mA. Excludes compute and counter storage.",
+  "rows": [
+    {
+      "sf": 7,
+      "bytes": 36,
+      "airtime_ms": 77.06,
+      "tx_mj": {
+        "45": 11.443,
+        "92": 23.395
+      }
+    },
+    {
+      "sf": 7,
+      "bytes": 56,
+      "airtime_ms": 107.78,
+      "tx_mj": {
+        "45": 16.005,
+        "92": 32.722
+      }
+    },
+    {
+      "sf": 10,
+      "bytes": 36,
+      "airtime_ms": 493.57,
+      "tx_mj": {
+        "45": 73.295,
+        "92": 149.848
+      }
+    },
+    {
+      "sf": 10,
+      "bytes": 56,
+      "airtime_ms": 657.41,
+      "tx_mj": {
+        "45": 97.625,
+        "92": 199.59
+      }
+    }
+  ]
+}

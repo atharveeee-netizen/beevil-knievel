@@ -63,6 +63,7 @@ $INSTALL_DIR/venv/bin/pip install \
     uvicorn \
     pydantic \
     numpy \
+    pyserial \
     spidev \
     torch --extra-index-url https://download.pytorch.org/whl/cpu
 

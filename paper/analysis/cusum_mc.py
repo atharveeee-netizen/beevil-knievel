@@ -1,7 +1,7 @@
 """Monte-Carlo characterisation of the on-node brood-cooling CUSUM detector.
 
 Two detectors are compared:
-  FW  : the variant implemented in firmware/src/main.cpp (baseline latched from the
+  FW  : a legacy simulation, distinct from the current fixed baseline (baseline latched from the
         3rd sample, half-rate decay when the increment is negative), K=0.15, h=1.20
   PAGE: Page's one-sided lower CUSUM with known target mu0 = 34.82 C,
         S_k = max(0, S_{k-1} + (mu0 - T_k) - k)

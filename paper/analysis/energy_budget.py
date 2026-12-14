@@ -6,7 +6,7 @@ import matplotlib.pyplot as plt
 OUT = sys.argv[1]
 plt.rcParams.update({"font.family": "serif", "font.size": 8, "axes.linewidth": 0.6})
 T = 300.0       # s, nominal reporting interval
-TOA = 0.07194   # s, 33 B @ SF7/BW125/CR4/5 (computed)
+TOA = 0.07706   # s, 36 B @ SF7/BW125/CR4/5 (computed)
 
 def budget(T=300.0, co2_every=1, co2_gated=False, audio_s=1.0, i_sleep_uA=5.0, i_tx_mA=92.0):
     """Return dict of charge per cycle [mA*s] for each subsystem."""

@@ -1,11 +1,11 @@
 {
  "packets": 1000,
- "wall_s": 3.342,
- "throughput_pps": 299.18,
- "lat_mean_ms": 3.26,
- "lat_p50_ms": 3.1,
- "lat_p95_ms": 4.58,
- "lat_p99_ms": 6.45,
+ "wall_s": 25.696,
+ "throughput_pps": 38.92,
+ "lat_mean_ms": 25.39,
+ "lat_p50_ms": 21.58,
+ "lat_p95_ms": 54.1,
+ "lat_p99_ms": 81.79,
  "diagnoses": {
   "others": [
    "QUEEN_PRESENT"

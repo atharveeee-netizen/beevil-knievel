@@ -57,7 +57,7 @@ vishal.ece@mnit.ac.in}
 \maketitle
 
 \begin{abstract}
-Routine honeybee colony inspection is invasive, labour-intensive and leaves multi-week blind spots in which queen loss, brood chilling or swarming go unnoticed. This paper presents Beevil Knievel, an open, edge-native cyber-physical system in which a Nordic nRF52840/Semtech SX1262 node instruments a Langstroth hive with brood-core, frame, acoustic, \COtwo, gas, mass, tilt and light sensing, compresses each observation into a 33-byte binary frame with explicit not-connected sentinels, and forwards it over IN865 LoRa to a hardened Raspberry Pi gateway that persists, diagnoses and streams colony state to offline operator interfaces. Because the prototype is at bench level, we separate tested, analysed and simulated evidence and report only results that can be regenerated from the public repository. All 29 automated tests pass, and the gateway sustains 265 to 336 frames/s over five runs (99th-percentile latency below \SI{8.1}{ms}), roughly 800 times the load of a 100-hive apiary. Datasheet- and model-based analyses show that the frame needs \SI{71.9}{ms} of airtime at SF7, that uncoordinated access limits one channel to 21 hives at 99\% delivery, that ground-level links span \SIrange{0.6}{2.7}{km} rather than tens of kilometres, and that NDIR \COtwo{} sensing consumes 85\% of node energy; duty-cycling it extends 2600-mAh autonomy from 181 to 545 days. Monte-Carlo analysis shows that the firmware brood-cooling CUSUM false-alarms within hours under autocorrelated variability, whereas a re-tuned Page CUSUM reaches a 34-day in-control run length with sub-hour detection of a \SI{1}{\celsius} drop. We further expose a cross-tier alert-encoding defect, quantify the gain sensitivity of the acoustic decision engine, and report first-pass ANSYS thermal, structural, modal and electromagnetic models together with their limitations.
+Beevil Knievel is a bench prototype for monitoring honeybee colonies between inspections. This study evaluates the data path from a 36-byte sensor frame to a local gateway and asks which predictions still require field measurements. On a host computer, the C++ acoustic kernel using CMSIS-DSP and the Python reference produced identical telemetry bytes for 28 synthetic inputs and six external audio clips. Process termination at four database transaction boundaries preserved consistent records. For 100 nodes reporting every five minutes on one channel at SF7, mean delivery in a collision simulation was 95.03\% without capture and 96.64\% with a \SI{6}{dB} capture threshold and static shadowing. With 60 nodes and fixed reporting periods, 2.99\% of simulated node runs delivered no data. With timing jitter, all nodes delivered at least one frame. A separate replay of synthetic temperature traces exposed a tradeoff between false alarms and sensitivity to small cooling steps. These results concern software and models. The physical radio link, current consumption and colony outcomes remain unmeasured.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -73,10 +73,10 @@ Most beekeepers still assess colony health by opening the hive every one to thre
 
 Turning these findings into deployable systems requires solving several coupled problems at once: sensing inside the brood nest without disturbing it, extracting decision-relevant features on a microcontroller, delivering them over kilometre-scale links on a battery budget, and operating a gateway that survives rural power cuts without cloud connectivity. Prototype reports also often blur the boundary between measured, simulated and aspirational performance, which makes them hard to reproduce or compare.
 
-This paper presents \emph{Beevil Knievel}~\cite{beevilrepo}, an open-source three-tier system that targets these problems, and evaluates it with an explicit separation of evidence classes. Source code and simulation models are openly available on GitHub (\url{https://github.com/atharveeee-netizen/beevil-knievel}). Our contributions are:
+This paper presents \emph{Beevil Knievel}~\cite{beevilrepo}, a three-tier prototype that targets these problems, and evaluates it with an explicit separation of evidence classes. Source code and simulation models are openly available on GitHub (\url{https://github.com/atharveeee-netizen/beevil-knievel}). Our contributions are:
 \begin{enumerate}
-\item an edge-native architecture and a compact, sentinel-aware 33-byte telemetry contract that links an nRF52840/SX1262 field node to a Raspberry Pi gateway with offline persistence, rule-based diagnosis and live operator interfaces (Section~\ref{sec:arch});
-\item a reproducible software validation: 29 automated tests, an independent ingestion benchmark and a cross-tier encoding test that uncovers an alert-flag collision (Sections~\ref{sec:m-sw} and~\ref{sec:r-sw});
+\item a 36-byte telemetry contract with explicit missing-data values for a proposed nRF52840/SX1262 and Raspberry Pi system (Section~\ref{sec:arch}),
+\item host tests of the C++ signal processing, UART reception, sequence accounting and recovery from interrupted writes (Sections~\ref{sec:m-sw} and~\ref{sec:r-sw}),
 \item datasheet- and model-grounded analyses of LoRa airtime, medium-access scaling and ground-level range, and a bottom-up node energy budget that identifies \COtwo{} sensing as the dominant load (Sections~\ref{sec:r-radio} and~\ref{sec:r-energy});
 \item a Monte-Carlo characterisation and re-tuning of the brood-cooling CUSUM detector, and robustness audits of the acoustic decision engine and of the gateway classifier (Sections~\ref{sec:r-cusum}--\ref{sec:r-rf});
 \item a transparent account of first-pass multiphysics models and of the remaining gap to field validation (Sections~\ref{sec:r-sim} and~\ref{sec:disc}).
@@ -99,6 +99,20 @@ Section~\ref{sec:related} reviews related work, Section~\ref{sec:arch} describes
 \textit{Acoustic and vibrational indicators.} Ferrari \textit{et al.}~\cite{ferrari2008} observed changes in hive sound frequency together with temperature before swarming; Bencsik \textit{et al.}~\cite{bencsik2011} and Ramsey \textit{et al.}~\cite{ramsey2020} identified and predicted swarming from vibrational spectra. Nolasco and Benetos released annotated recordings from the Open Source Beehive and NU-Hive projects~\cite{nolasco2018,nolasco2018data}, later used for queen-presence detection~\cite{ruvinga2023}, and Zgank~\cite{zgank2020} classified swarm activity for an IoT farm service. These studies analyse recordings offline or on gateway-class hardware; we ask which spectral summaries survive on a microcontroller and inside a 33-byte radio frame.
 
 \textit{LPWAN scaling and change detection.} LoRa trades data rate for sensitivity~\cite{augustin2016,semtech2013an}, and its capacity is limited by airtime and collisions under ALOHA-like access~\cite{abramson1970,bor2016,adelantado2017}. Page's CUSUM~\cite{page1954,montgomery2013} suits the slow thermal drifts that precede brood loss, but its false-alarm rate depends strongly on the in-control variability and autocorrelation, which we quantify explicitly.
+\begin{table}[!t]
+\centering
+\caption{Comparison by source of evidence}
+\footnotesize
+\begin{tabular}{@{}p{2.1cm}p{2.7cm}p{2.9cm}@{}}
+\toprule
+Study & Observations & Scope of evidence\\
+\midrule
+Cecchi et al.~\cite{cecchi2020} & Weight, sound and microclimate & Field observations on a multisensor platform\\
+Zhu et al.~\cite{mspb2024} & Audio features, climate and phenotypes & One year, 53 hives at two sites in Quebec\\
+This system & Frames, audio vectors and thermal traces & Host tests and simulations. Field validation pending\\
+\bottomrule
+\end{tabular}
+\end{table}
 
 % ===========================================================================
 \section{System Architecture}\label{sec:arch}
@@ -139,8 +153,8 @@ Fig.~\ref{fig:arch} summarises the three tiers. Table~\ref{tab:frame} lists the 
 \node[font=\sffamily\tiny\bfseries, anchor=north] at (5.3,6.3) {nRF52840, Cortex-M4F at 64 MHz};
 \draw[->, thick, black!70] (3.45,4.55) -- (3.75,4.55);
 \node[proc] (p1) at (5.3,5.62) {bus scan, presence mask};
-\node[proc] (p2) at (5.3,5.07) {Page CUSUM: brood-cooling alarm};
-\node[proc] (p3) at (5.3,4.52) {8-band acoustic energy};
+\node[proc] (p2) at (5.3,5.07) {Bench CUSUM cooling alarm};
+\node[proc] (p3) at (5.3,4.52) {8-band DSP (host only)};
 \node[proc] (p4) at (5.3,3.97) {SoC: 7-point OCV + temp.\ corr.};
 \node[proc] (p5) at (5.3,3.42) {blackbox ring (64 records)};
 \node[proc, fill=yellow!15] (pk) at (5.3,2.45) {36-byte frame packer};
@@ -155,7 +169,7 @@ Fig.~\ref{fig:arch} summarises the three tiers. Table~\ref{tab:frame} lists the 
 \node[gw] (g4) at (10.1,3.60) {rules: tilt, brood chill, swarm/CO$_2$, queen band};
 \node[gw] (g5) at (10.1,2.85) {SQLite in WAL mode: hives, telemetry, alerts};
 \node[gw] (g6) at (10.1,2.10) {REST /api/v1/* and WebSocket /api/v1/ws/live};
-\node[gw] (g7) at (10.1,1.35) {advisory Random Forest (Flask), Telegram notifier};
+\node[gw] (g7) at (10.1,1.35) {advisory Random Forest (HTTP), Telegram notifier};
 \node[draw=black!50, fill=black!6, rounded corners=1pt, minimum width=4.6cm, minimum height=0.46cm, font=\sffamily\tiny, align=center] at (10.1,0.5) {read-only root (OverlayFS), systemd, nginx, DEMO/LIVE isolation};
 \foreach \a/\b in {g1/g2,g2/g3,g3/g4,g4/g5,g5/g6} {\draw[->, thick, black!70] (\a.south) -- (\b.north);}
 \draw[->, black!60] (g4.west) -- ++(-0.15,0) |- (g7.west);
@@ -167,22 +181,22 @@ Fig.~\ref{fig:arch} summarises the three tiers. Table~\ref{tab:frame} lists the 
 \draw[->, thick, black!70] (u4.south) -- (u5.north);
 % links
 \draw[->, very thick, orange!70!black] (tx.east) -- (7.3,1.55) -- (7.3,5.85) -- (g1.west);
-\node[lnk] at (7.3,3.7) {LoRa star uplink: 33 B, 71.9 ms at SF7};
+\node[lnk] at (7.3,3.7) {LoRa star uplink: 36 B, 77.06 ms at SF7};
 \draw[very thick, green!45!black] (g6.east) -- (12.9,2.10) -- (12.9,5.60);
 \foreach \u in {u1,u2,u4} {\draw[->, thick, green!45!black] (12.9,0|-\u.west) -- (\u.west);}
 \node[lnk] at (12.9,4.0) {HTTP + WebSocket (LAN)};
 \end{tikzpicture}}
-\caption{Beevil Knievel architecture. Tier~1 converts in-hive physical quantities into a 33-byte frame on the node; Tier~2 validates, diagnoses, stores and publishes it on a power-loss-hardened gateway without cloud dependency; Tier~3 presents colony state and alerts to the beekeeper.}
+\caption{Proposed architecture. Hardware integration of the microphone and the radio link remains pending. Operator views use demonstration data.}
 \label{fig:arch}
 \end{figure*}
 
 \subsection{Tier 1: In-Hive Field Node}\label{sec:node}
-The node is built on a RAKwireless RAK4631 WisBlock core, which integrates a Nordic nRF52840 (Arm Cortex-M4F at \SI{64}{MHz}, \SI{1}{MB} flash, \SI{256}{KB} RAM)~\cite{nrf52840ps} and a Semtech SX1262 sub-GHz transceiver~\cite{sx1262ds,rak4631ds}, mounted on a RAK5005-O base board. The sensors of Table~\ref{tab:frame} share a \SI{400}{kHz} I$^2$C bus, a 1-Wire bus for five DS18B20 frame probes and an I$^2$S bus for the INMP441 microphone, and are supplied from a rail switched by a GPIO (WB\_IO2) so that they draw no current while the node sleeps. A 1S Li-ion cell (18650, \SIrange{2.6}{3.0}{Ah}) charged by the base board's linear charger (\SI{4.20}{V} termination) from a \SI{6}{V}, \SI{100}{mA} panel powers the node.
+The node is built on a RAKwireless RAK4631 WisBlock core, which integrates a Nordic nRF52840 (Arm Cortex-M4F at \SI{64}{MHz}, \SI{1}{MB} flash, \SI{256}{KB} RAM)~\cite{nrf52840ps} and a Semtech SX1262 sub-GHz transceiver~\cite{sx1262ds,rak4631ds}, mounted on a RAK5005-O base board. The design calls for separate I$^2$C, 1-Wire and I$^2$S interfaces. The bench loop keeps the sensor rail on.
 
-The firmware (PlatformIO, \texttt{nordicnrf52} 11.0.0, Arduino framework) follows a \emph{never-fabricate} rule. At boot it scans its buses and builds an 8-bit presence mask; a sensor that does not acknowledge is serialised as a sentinel ($-9999$ for signed temperatures, \texttt{0xFFFF} for unsigned 16-bit fields, \texttt{0xFF} for tilt) rather than a placeholder value. The on-node algorithms are (i) a brood-cooling CUSUM detector (Section~\ref{sec:m-cusum}); (ii) a state-of-charge estimator that interpolates a seven-point open-circuit-voltage table between \SI{3.27}{V} (0\%) and \SI{4.20}{V} (100\%) after a linear temperature correction of the 12-bit SAADC reading; (iii) a 64-record blackbox ring that keeps \SI{5.3}{h} of history at \SI{5}{min} intervals across gateway outages; and (iv) the acoustic band-energy front end (Section~\ref{sec:m-acoustic}). A serial console (\texttt{SCAN}, \texttt{SOC}, \texttt{CUSUM}, \texttt{BLACKBOX}, \texttt{TELEMETRY}) emits JSON-lines records tagged with their provenance. The authors' build of the bench firmware uses \SI{10.6}{kB} of RAM (4.3\%) and \SI{65.3}{kB} of flash (8.0\%); the committed v1.0.0 transmitter image occupies \SI{53.8}{kB} above the S140 SoftDevice.
+The bench loop samples the battery ADC, die temperature and an optional TMP117 every five seconds. It runs a fixed-baseline cooling detector and retains a ring of recent readings. It assembles a v2 structure and emits selected readings as JSON lines or CSV over USB. Unimplemented channels retain sentinel values. The radio driver, deep sleep and microphone input still require integration. The C++ acoustic kernel is tested on a host computer.
 
 \begin{table}[!t]
-\caption{Field-Node Sensors and the 33-Byte Telemetry Frame}
+\caption{Field-Node Sensors and the 36-Byte Telemetry Frame}
 \label{tab:frame}
 \centering
 \resizebox{\columnwidth}{!}{%
@@ -191,25 +205,27 @@ The firmware (PlatformIO, \texttt{nordicnrf52} 11.0.0, Arduino framework) follow
 Bytes & Field (type, scale) & Source (interface) & Range & Sentinel\\
 \midrule
 0--1   & hive ID (u16)                    & ---                         & 1--65535                     & ---\\
-2--3   & brood core temp.\ (i16, $\times$100) & TMP117 (I$^2$C), $\pm$\SI{0.1}{\celsius} & \SIrange{-40}{85}{\celsius} & $-9999$\\
-4--13  & frame temp.\ $\times$5 (i16, $\times$100) & DS18B20 (1-Wire), $\pm$\SI{0.5}{\celsius} & \SIrange{-40}{85}{\celsius} & $-9999$\\
-14--15 & rel.\ humidity (u16, $\times$100) & BME688 (I$^2$C)           & 0--100\%                      & \texttt{FFFF}\\
-16--17 & gas resistance (u16, $\times$10) & BME688 (I$^2$C)             & \SIrange{0}{6553.5}{\kilo\ohm} & \texttt{FFFF}\\
-18--19 & \COtwo{} (u16)                   & SCD41 (I$^2$C)              & \SIrange{400}{5000}{ppm}      & \texttt{FFFF}\\
-20--21 & hive mass (u16, $\times$100)     & HX711 + load cell           & \SIrange{0}{200}{kg}          & \texttt{FFFF}\\
-22--23 & illuminance (u16)                & VEML7700 (I$^2$C)           & \SIrange{0}{65535}{lx}        & \texttt{FFFF}\\
-24     & tilt (u8)$^{\dagger}$            & LIS3DH (I$^2$C)             & \SIrange{0}{90}{\degree}      & \texttt{FF}\\
-25--32 & band energy $\times$8 (u8)       & INMP441 (I$^2$S)            & 0--255                        & 0\\
+2--3   & sequence (u16) & counter & 0--65535 & ---\\
+4--5 & brood core temp.\ (i16, $\times$100) & TMP117 (I$^2$C), $\pm$\SI{0.1}{\celsius} & \SIrange{-40}{85}{\celsius} & $-9999$\\
+6--15 & frame temp.\ $\times$5 (i16, $\times$100) & DS18B20 (1-Wire), $\pm$\SI{0.5}{\celsius} & \SIrange{-40}{85}{\celsius} & $-9999$\\
+16--17 & rel.\ humidity (u16, $\times$100) & BME688 (I$^2$C)           & 0--100\%                      & \texttt{FFFF}\\
+18--19 & gas resistance (u16, $\times$10) & BME688 (I$^2$C)             & \SIrange{0}{6553.4}{\kilo\ohm} & \texttt{FFFF}\\
+20--21 & \COtwo{} (u16)                   & SCD41 (I$^2$C)              & \SIrange{400}{5000}{ppm}      & \texttt{FFFF}\\
+22--23 & hive mass (u16, $\times$100)     & HX711 + load cell           & \SIrange{0}{200}{kg}          & \texttt{FFFF}\\
+24--25 & illuminance (u16)                & VEML7700 (I$^2$C)           & \SIrange{0}{65534}{lx}        & \texttt{FFFF}\\
+26 & tilt (u8)$^{\dagger}$            & LIS3DH (I$^2$C)             & \SIrange{0}{90}{\degree}      & \texttt{FF}\\
+27 & flags (u8) & node alerts & 0--255 & ---\\
+28--35 & band energy $\times$8 (u8)       & INMP441 (I$^2$S)            & 0--255                        & 0\\
 \bottomrule
 \end{tabular}}
-\\[2pt]\parbox{\columnwidth}{\footnotesize $^{\dagger}$The firmware also ORs alert flags into this byte; see Section~\ref{sec:r-sw}. Struct format \texttt{<Hh5hHHHHHB8B} (little-endian).}
+\\[2pt]\parbox{\columnwidth}{\footnotesize $^{\dagger}$Tilt has a separate byte in v2. The little-endian struct format is \texttt{<HHh5hHHHHHBB8B}.}
 \end{table}
 
 \subsection{Telemetry Contract}\label{sec:contract}
-Each observation is packed into the little-endian structure of Table~\ref{tab:frame}. Physical quantities use fixed-point scaling, and eight normalised acoustic band energies occupy one byte each. Compared with the compact JSON encoding used on the gateway API (251 bytes for the same content), the binary frame is 7.6 times smaller and needs 5.5 times less airtime at SF7 (\SI{71.9}{ms} versus \SI{394.5}{ms}). An optional 8-byte mesh header (source, destination, sequence number, hop count, time-to-live) extends the frame to 41 bytes (\SI{87.3}{ms}) for multi-hop relaying with duplicate suppression; the gateway side of this protocol is implemented and tested, while the deployed topology is a single-hop star.
+Frame v2 separates the 16-bit sequence counter and alert flags from the physical tilt angle. Missing temperatures are encoded as $-9999$, other missing measurements as all-one unsigned values, and absent audio as eight zero bytes. A separate experimental envelope adds an eight-byte counter and a 12-byte HMAC-SHA256 tag. Its \SI{107.78}{ms} airtime at SF7 adds \SI{30.72}{ms} and, at an assumed \SI{92}{mA} and \SI{3.3}{V}, \SI{9.33}{mJ} per transmission. This estimate excludes computation and counter storage. The envelope is a host experiment. The default UART and REST paths remain unauthenticated.
 
 \subsection{Tier 2: Edge Gateway}\label{sec:gateway}
-The gateway (Fig.~\ref{fig:gateway}) is a Raspberry Pi 3B+ (BCM2837B0, four Cortex-A53 cores at \SI{1.4}{GHz}, \SI{1}{GB} RAM) with a Waveshare SX1262 LoRa HAT. A receive daemon checks the frame length, unpacks and rescales the fields and posts them to a local FastAPI service. The service validates them against a Pydantic schema (out-of-range values are rejected with HTTP 422), applies the diagnostic engine, stores the result in SQLite in write-ahead-logging (WAL) mode, including tables \texttt{hives}, \texttt{telemetry} and \texttt{alerts} with composite time indices, and pushes it to subscribers over a WebSocket. The diagnostic engine is an ordered rule set: tilt above \SI{15}{\degree} indicates tamper or theft; a brood core below \SI{31.5}{\celsius} indicates thermal stress; swarm-band energy above 0.65 or \COtwo{} above \SI{2800}{ppm} indicates a pre-swarm state; and queen-band energy below 0.18 indicates queenless distress. Its decision score grows with the margin by which a rule is exceeded. A separate advisory service hosts a Random-Forest model (Section~\ref{sec:m-rf}). Deployment scripts configure a read-only root file system with a RAM overlay (OverlayFS) so that the SD card survives abrupt power loss, together with systemd units, an nginx reverse proxy, a CORS allow-list and strict separation between a DEMO mode, which seeds 100 synthetic hives, and a LIVE mode, which starts empty. A Telegram notifier and a rule-augmented text advisor turn unresolved alerts into plain-language messages.
+The gateway (Fig.~\ref{fig:gateway}) is a Raspberry Pi 3B+ (BCM2837B0, four Cortex-A53 cores at \SI{1.4}{GHz}, \SI{1}{GB} RAM) with a Waveshare SX1262 LoRa HAT. A receive daemon checks the frame length, unpacks and rescales the fields and posts them to a local FastAPI service. The service validates them against a Pydantic schema (out-of-range values are rejected with HTTP 422), applies the diagnostic engine, stores the result in SQLite in write-ahead-logging (WAL) mode, including tables \texttt{hives}, \texttt{telemetry} and \texttt{alerts} with composite time indices, and pushes it to subscribers over a WebSocket. The diagnostic engine is an ordered rule set: tilt above \SI{15}{\degree} indicates tamper or theft; a brood core below \SI{31.5}{\celsius} indicates thermal stress; swarm-band energy above 0.65 or \COtwo{} above \SI{2800}{ppm} indicates a pre-swarm state; and queen-band energy below 0.18 indicates queenless distress. Its decision score grows with the margin by which a rule is exceeded. A separate advisory service hosts a Random-Forest model (Section~\ref{sec:m-rf}). These scores are rule outputs without clinical calibration. The UART listener separates bursts by idle time and can remove a trailing RSSI byte. Length alone cannot establish integrity. An optional CRC-16 mode requires a matching sender and is disabled by default. Sequence accounting, hive registration, telemetry and any alert commit together. Gateway tests use isolated SQLite files.
 
 \begin{figure}[!t]
 \centering
@@ -239,12 +255,12 @@ A Next.js progressive web application provides an apiary overview, a per-hive vi
 \toprule
 Subsystem & Status & Class\\
 \midrule
-33-byte telemetry contract & implemented on node and gateway; unit-tested & \evT\\
-Node firmware (bench) & compiles; reads on-chip temperature and battery ADC; external sensors auto-discovered but not yet populated & \evT/\evP\\
+36-byte telemetry contract & implemented on node and gateway; unit-tested & \evT\\
+Bench firmware & Source reviewed. C++ detector tested on a host. Board build pending & \evT/\evP\\
 Node LoRa transmission & v1.0 transmitter emits a timing placeholder (LED and \SI{60}{ms} delay); radio driver integration pending & \evP\\
-Acoustic band engine & Python reference, tested on synthetic tones; CMSIS-DSP port~\cite{cmsisdsp} pending & \evT/\evP\\
+Acoustic band engine & CMSIS-DSP~\cite{cmsisdsp} on host. Microphone integration pending & \evT/\evP\\
 Gateway ingest, rules, SQLite, WebSocket & implemented; integration-tested & \evT\\
-Gateway radio daemon & SPI receive loop is a stub; installed HAT is UART-based & \evP\\
+UART reception & Pseudo-terminal tested. Physical interoperability pending & \evT/\evP\\
 Advisory Random Forest & trained and evaluated on synthetic data only & \evT\\
 Multi-hop mesh & gateway router tested; node relaying not deployed & \evT/\evP\\
 Operator interfaces & implemented; DEMO data & \evD\\
@@ -259,10 +275,10 @@ Field deployment & not yet performed; 5-hive pilot planned & \evP\\
 \section{Evaluation Methods}\label{sec:methods}
 % ===========================================================================
 \subsection{Evidence Classes and Provenance}\label{sec:m-evidence}
-Every record carries a provenance tag: \texttt{REAL\_SENSOR}, \texttt{REAL\_SILICON} (on-chip temperature and battery ADC), \texttt{NOT\_CONNECTED}, \texttt{SIMULATED}, \texttt{SYNTHETIC} (test vectors) or \texttt{MANUAL\_TEST}. In this paper we also label every result as tested (\evT: executed code with assertions or benchmarks), analysed (\evA: analytical or Monte-Carlo models with stated assumptions), simulated (\evS: commercial multiphysics solvers), demonstrated (\evD: working interface on synthetic data) or planned (\evP). Table~\ref{tab:status} applies these labels to every subsystem.
+In this paper we also label every result as tested (\evT: executed code with assertions or benchmarks), analysed (\evA: analytical or Monte-Carlo models with stated assumptions), simulated (\evS: commercial multiphysics solvers), demonstrated (\evD: working interface on synthetic data) or planned (\evP). Table~\ref{tab:status} applies these labels to every subsystem.
 
 \subsection{Software Verification and Gateway Benchmark}\label{sec:m-sw}
-We executed the repository's pytest suite and its two self-contained benchmarks in a clean environment (Python 3.13, scikit-learn 1.9, two virtual CPUs of an Intel Xeon at \SI{2.8}{GHz}). For ingestion we started the gateway with Uvicorn on the loop-back interface in DEMO mode and posted 1000 frames (100 hives $\times$ 10 rounds) sequentially over one persistent HTTP/1.1 connection in each of five independent runs with a fresh database, using the repository's 100-hive generator, which injects a swarm signature (hive 12), brood chilling (hive 45) and a \SI{26}{\degree} knock-down (hive 88). To test cross-tier consistency, we also packed frames whose tilt byte carries the firmware alert flags and passed them through the gateway's unpacker and API.
+We tested the software on a shared Linux host with Python 3.12. We compiled the C++ kernels with GCC and compared their output with SciPy and NumPy. We passed bursts through a pseudo-terminal using pySerial and forcibly stopped a writer during ingestion and just after commit. For the HTTP benchmark, we sent 1000 sequential requests over a persistent loopback connection to Uvicorn in each of five runs with fresh databases. Three of the 100 synthetic hives had predefined anomalies. Other workloads shared the host, so timing includes scheduling and storage variability.
 
 \subsection{Radio Model}\label{sec:m-radio}
 The time on air of a LoRa frame with a payload of $L$ bytes is~\cite{semtech2013an}
@@ -279,7 +295,7 @@ with $N_\mathrm{pre} = 8$, CRC enabled, explicit header ($\mathrm{IH}=0$), codin
 \mathrm{PDR} = \exp\!\left(-2\,(N-1)\,T_\mathrm{pkt}/(C\,T)\right),
 \label{eq:aloha}
 \end{equation}
-which neglects the capture effect and is therefore conservative; we cross-checked \eqref{eq:aloha} with an event-driven simulation of periodic nodes with $\pm$10\% jitter over \SI{24}{h}. The received power is $P_r = P_t + G_t - L_\mathrm{tx} - L_\mathrm{hive} + G_r - L_\mathrm{rx} - L_p(d)$ with $P_t = \SI{14}{dBm}$, $G_t = \SI{2.15}{dBi}$, $G_r = \SI{3}{dBi}$, $L_\mathrm{tx} = \SI{0.5}{dB}$, $L_\mathrm{rx} = \SI{1}{dB}$ and an assumed hive-body loss $L_\mathrm{hive} = \SI{8.7}{dB}$. The sensitivity $S = -174 + 10\log_{10}B + \mathrm{NF} + \mathrm{SNR}_\mathrm{min}(\mathrm{SF})$ with $\mathrm{NF} = \SI{6}{dB}$ reproduces the datasheet values of \SI{-124.5}{dBm} at SF7 and \SI{-137}{dBm} at SF12~\cite{sx1262ds}, and a \SI{15}{dB} fade margin is required. For the path loss $L_p$ we compare free space with the two-ray ground-reflection model~\cite{rappaport2002}
+which approximates uncoordinated access without capture. We simulated 12 independent networks per setting, each with 288 reports per node over one day. Each report has an independent offset of $\pm10\%$ of the period, a uniformly selected channel and the same spreading factor. Initial phases are uniform. All nodes are assumed to be within coverage. For capture, a packet must exceed the combined power of every overlapping same-channel packet by \SI{6}{dB}. Relative received power scales as $d^{-4}$ with distances drawn uniformly by area in a \SI{300}{m} disc and floored at \SI{20}{m}. Static log-normal shadowing has a standard deviation of \SI{6}{dB}. These parameters are assumptions. The model omits preamble timing and receiver saturation. Three channels require parallel reception. The received power is $P_r = P_t + G_t - L_\mathrm{tx} - L_\mathrm{hive} + G_r - L_\mathrm{rx} - L_p(d)$ with $P_t = \SI{14}{dBm}$, $G_t = \SI{2.15}{dBi}$, $G_r = \SI{3}{dBi}$, $L_\mathrm{tx} = \SI{0.5}{dB}$, $L_\mathrm{rx} = \SI{1}{dB}$ and an assumed hive-body loss $L_\mathrm{hive} = \SI{8.7}{dB}$. The sensitivity $S = -174 + 10\log_{10}B + \mathrm{NF} + \mathrm{SNR}_\mathrm{min}(\mathrm{SF})$ with $\mathrm{NF} = \SI{6}{dB}$ reproduces the datasheet values of \SI{-124.5}{dBm} at SF7 and \SI{-137}{dBm} at SF12~\cite{sx1262ds}, and a \SI{15}{dB} fade margin is required. For the path loss $L_p$ we compare free space with the two-ray ground-reflection model~\cite{rappaport2002}
 \begin{equation}
 L_p(d) = 40\log_{10} d - 20\log_{10} (h_t h_r), \qquad d > d_c,
 \label{eq:tworay}
@@ -297,18 +313,18 @@ Table~\ref{tab:energy} lists the component currents and durations, taken as data
 \subsection{Brood-Cooling Change Detection}\label{sec:m-cusum}
 Page's lower one-sided CUSUM with target $\mu_0 = \SI{34.82}{\celsius}$, reference value $k$ and threshold $h$ is~\cite{page1954,montgomery2013}
 \begin{equation}
-S_n = \max\!\left(0,\ S_{n-1} + (\mu_0 - T_n) - k\right), \qquad \text{alarm if } S_n \geq h.
+S_n = \max\!\left(0,\ S_{n-1} + (\mu_0 - T_n) - k\right), \quad \text{alarm if } S_n \geq h.
 \label{eq:page}
 \end{equation}
-The firmware variant latches the baseline $\hat\mu$ to the third sample after boot and decays the statistic at half rate,
+The historical five-minute Monte Carlo comparison uses a legacy simulated detector (FW) that latches the third sample. The current bench firmware instead fixes $\hat\mu$ at \SI{34.82}{\celsius}. Both apply half-rate decay,
 \begin{equation}
 S_n = \begin{cases} S_{n-1} + d_n, & d_n > 0\\ \max(0,\ S_{n-1} + d_n/2), & d_n \le 0\end{cases},\quad d_n = \hat\mu - T_n - k,
 \label{eq:fw}
 \end{equation}
-with $k = \SI{0.15}{\celsius}$ and $h = 1.2$. Because $S_n$ accumulates once per sample, $h$ is in \si{\celsius}$\cdot$sample (\SI{0.1}{\celsius.h} at \SI{5}{min} sampling), not \si{\celsius.h} as documented. We model the regulated brood temperature as $T_n = \mu_0 + A\sin(2\pi n/288 + \phi) + e_n$, with AR(1) noise $e_n = \rho e_{n-1} + w_n$ of stationary standard deviation $\sigma = \SI{0.15}{\celsius}$ sampled every \SI{5}{min}, and consider an i.i.d.\ case ($\rho = 0$, $A = 0$), an autocorrelated case ($\rho = 0.9$) and an autocorrelated case with a diurnal component ($A = \SI{0.2}{\celsius}$). We estimate the probability of a false alarm within 30 days from 1000 runs, the in-control average run length $\mathrm{ARL}_0$ from 400 runs of 60 days (censored), and the median detection delay for step drops of \SIrange{0.3}{3.8}{\celsius} and ramps of \SIrange{0.02}{0.1}{\celsius\per\hour} after two in-control days (400 runs each).
+with $k = \SI{0.15}{\celsius}$ and $h = 1.2$. Because $S_n$ accumulates once per sample, $h$ is in \si{\celsius}$\cdot$sample (\SI{0.1}{\celsius.h} at \SI{5}{min} sampling). We model the regulated brood temperature as $T_n = \mu_0 + A\sin(2\pi n/288 + \phi) + e_n$, with AR(1) noise $e_n = \rho e_{n-1} + w_n$ of stationary standard deviation $\sigma = \SI{0.15}{\celsius}$ sampled every \SI{5}{min}, and consider an i.i.d.\ case ($\rho = 0$, $A = 0$), an autocorrelated case ($\rho = 0.9$) and an autocorrelated case with a diurnal component ($A = \SI{0.2}{\celsius}$). We estimate the probability of a false alarm within 30 days from 1000 runs, the in-control average run length $\mathrm{ARL}_0$ from 400 runs of 60 days (censored), and the median detection delay for step drops of \SIrange{0.3}{3.8}{\celsius} and ramps of \SIrange{0.02}{0.1}{\celsius\per\hour} after two in-control days (400 runs each).
 
 \subsection{Acoustic Band Energy}\label{sec:m-acoustic}
-The repository's decision engine computes, for each band $b$ with probe set $\mathcal{F}_b$ (5 to 7 frequencies),
+The legacy Python acoustic classifier computes, for each band $b$ with probe set $\mathcal{F}_b$ (5 to 7 frequencies),
 \begin{equation}
 E_b = \frac{1}{|\mathcal{F}_b|}\sum_{f\in\mathcal{F}_b}\left|\sum_{n=0}^{999} x[n]\, e^{-j2\pi f n/f_s}\right|
 \label{eq:probe}
@@ -329,12 +345,12 @@ The repository contains ANSYS models built with ANSYS Student 2026 R1 (Mechanica
 % ===========================================================================
 \section{Results}\label{sec:results}
 % ===========================================================================
-\subsection{Software Verification, Ingestion Performance and a Cross-Tier Defect}\label{sec:r-sw}
-All 29 tests pass in \SI{2.4}{s} (Table~\ref{tab:verif}). The acoustic stress benchmark classifies 30 of 30 synthetic tones and the advisory benchmark 4 of 4 scenarios, as published. The real-audio benchmarks on the Zenodo recordings~\cite{nolasco2018data} could not be re-executed because the dataset host was not reachable from our build environment. In the published three-clip evaluation, moreover, the queenless clips are paired with a \SI{4}{\celsius} brood-to-ambient difference, which triggers the thermal rule regardless of the audio, so that test does not isolate acoustic performance.
+\subsection{Host Verification and Gateway Performance}\label{sec:r-sw}
+All 108 checks passed with the six external recordings present (Table~\ref{tab:verif}). For the 28 synthetic signals, the maximum absolute difference in relative band energy was $1.20\times10^{-7}$ or less. All 224 output bytes agreed. The tests include silence, noise, tones, a mixture, short clips and an impulse. The kernel applies a 31-tap FIR filter at \SI{16}{kHz}, decimates by four, then uses a 512-point real FFT with a symmetric Hann window and 50\% overlap. It sums power over eight bands, retaining shared edge bins to match the reference. We also decoded six external WAV files to 16-bit PCM, averaged channels and resampled to \SI{16}{kHz} before comparing the two kernels. All 48 additional bytes matched, with a maximum absolute band difference of $2.69\times10^{-7}$ or less. One compressed file can return zero features in the legacy reader. We therefore checked its decoded signal independently. The clips have no verified colony-state labels.
 
-Over five runs of 1000 frames the gateway sustained a median of 299 frames/s (range 265 to 336); the median values of the mean, 50th-, 95th- and 99th-percentile latencies were 3.26, 3.10, 4.96 and \SI{7.10}{ms}, and the 99th percentile never exceeded \SI{8.1}{ms}. It routed the three injected anomalies to \texttt{PRE\_SWARM\_WARNING}, \texttt{THERMAL\_STRESS} and \texttt{TAMPER\_THEFT} and reported every other hive as healthy. A 100-hive apiary reporting every \SI{5}{min} offers \SI{0.33}{frames/s}, so even a 50-fold slower single-board computer would keep a margin above 15 (the Raspberry Pi itself was not benchmarked).
+The gateway accepted all 5000 requests and routed the three injected conditions as expected. The nominal offered load of 100 nodes reporting every five minutes is 0.33 frames/s. The benchmark excludes UART and radio transport. The Raspberry Pi has not been benchmarked.
 
-The cross-tier test exposes a defect. The firmware ORs its alert flags (\texttt{0x80} CUSUM, \texttt{0x40} pre-swarm, \texttt{0x20} low battery, \texttt{0x10} tamper) into the tilt byte, whereas the gateway interprets that byte as degrees. A low-battery flag therefore reads as a \SI{33}{\degree} tilt and is diagnosed as theft, a pre-swarm flag (\SI{64}{\degree}) likewise, and the CUSUM queen-loss flag (\SI{129}{\degree}) violates the \SI{90}{\degree} schema bound, so the frame is rejected with HTTP 422 and the most critical alert is silently dropped. A dedicated flags byte plus an 8-bit sequence number (35 bytes) removes the ambiguity, enables loss accounting in star mode and costs \SI{5.1}{ms} of extra airtime at SF7 (\SI{77.1}{ms}).
+The legacy v1 tilt byte cannot unambiguously encode both angle and flags. The v2 tests preserve both values independently. In four process termination tests, SQLite integrity and foreign-key checks passed. Interruptions before commit left no partial record. The test following commit preserved the observation and its alert. The experiment does not simulate physical removal of power from an SD card.
 
 \begin{table}[!t]
 \caption{Reproduced Software Verification (\evT)}
@@ -346,29 +362,42 @@ The cross-tier test exposes a defect. The firmware ORs its alert flags (\texttt{
 \toprule
 Item & Result\\
 \midrule
-Telemetry contract and firmware arithmetic (struct layout, sentinels, CRC-16/CCITT, SoC table, CUSUM, FFT bin mapping, header consistency, serial-log parsing) & 18/18\\
-Gateway pipeline (REST, schema rejection, anomaly routing, alert persistence, binary unpack end-to-end, mesh de-duplication) & 8/8\\
-Advisory model interface & 3/3\\
+Python suite (six WAV files supplied) & 108 pass, 0 skip\\
+UART including pseudo-terminal & 21 pass\\
+Process termination boundaries & 4 pass\\
+CMSIS-DSP bytes (synthetic and recorded) & 272/272 match\\
 \midrule
-Acoustic stress benchmark (noise-free tones) & 30/30\\
-Advisory scenario benchmark & 4/4\\
-Zenodo real-audio benchmarks & not re-run\\
-\midrule
-Ingestion, median (range) of 5 runs & 299 (265 to 336) frames/s\\
-Latency mean/p50/p95/p99, median (ms) & 3.26/3.10/4.96/7.10\\
-Injected anomalies correctly routed & 3/3\\
-Flags in tilt byte: low battery, pre-swarm, CUSUM & theft, theft, HTTP 422\\
+
+
+
+
+
+
+
+Median throughput, frames/s & 32.65 (16.05 to 38.92)\\
+Median mean/p50/p95/p99, ms & 30.36/21.58/90.21/195.06\\
+
+
 \bottomrule
 \end{tabular}
 \end{table}
 
 \subsection{Radio Link and Medium Access (\evA)}\label{sec:r-radio}
-Table~\ref{tab:lora} and Fig.~\ref{fig:lora} summarise the radio analysis. The 33-byte frame needs 58 payload symbols and \SI{71.9}{ms} at SF7, a per-node duty cycle of 0.024\% at \SI{5}{min} reporting; airtime roughly doubles with every SF step and reaches \SI{1.81}{s} at SF12. The IN865 band imposes no duty-cycle limit~\cite{lorawanrp,actility2025}, so the binding constraints are collisions and energy rather than regulation. Under pure ALOHA a single channel delivers 95.4\% of frames for 100 hives at SF7 (event-driven simulation: 95.1\%); 99\% delivery is reached only up to 21 hives (63 with three channels), and at SF10 delivery falls to 74.2\%. A 100-hive yard therefore needs several channels, acknowledged retransmission or, because the gateway is powered and can transmit a beacon, time-slotted reporting keyed to the hive identifier. A \SI{300}{s} period holds more than 4000 slots of \SI{72}{ms}, enough for collision-free operation with guard intervals that absorb a 20-ppm crystal drift (\SI{6}{ms} per period).
+The v2 frame needs 63 payload symbols and \SI{77.06}{ms} at SF7, a 0.0257\% duty cycle at a five-minute interval (Table~\ref{tab:lora}, Fig.~\ref{fig:lora}). For a 99\% mean delivery target, the no-capture formula allows 20 nodes on one channel and 59 on three. With 100 nodes on one channel the simulated mean was 95.03\% at SF7 and 72.39\% at SF10. Capture with shadowing increased these to 96.64\% and 80.82\%. The corresponding tenth percentiles across node runs were 94.10\% and 71.18\% (Fig.~\ref{fig:aloha}). These are collision estimates conditional on coverage.
 
-Range is governed by antenna height. With the hive antenna at \SI{0.5}{m} and the gateway antenna at \SI{4}{m}, the first Fresnel zone at the mid-point of a \SI{1}{km} link has a radius of \SI{9.3}{m}, so ground reflection dominates beyond \SI{72}{m}. Free-space loss would predict \SI{23}{km} at SF7 and is the origin of the \SI{15}{km} figures in earlier project documents; the two-ray model gives \SI{1.30}{km}, and \SI{50}{m} of orchard canopy reduces this to \SI{0.62}{km}. SF12 extends these to \SI{2.66}{km} and \SI{1.28}{km} at 25 times the airtime and transmit energy (\SI{550}{mJ} versus \SI{21.8}{mJ} per frame). The analysis agrees with the project's own field estimate of \SIrange{1.0}{1.5}{km} and shows that raising the gateway antenna is more effective than raising SF: doubling $h_r$ adds \SI{6}{dB}, worth more than two SF steps.
+We repeated the one-channel SF7 experiment with 60 nodes and no capture across 48 networks. Removing jitter changed mean delivery from 97.05\% to 97.01\%, but 86 of 2880 node runs then delivered zero frames, compared with zero when jitter was enabled. Average delivery alone hides these persistent collisions.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figs/fig_aloha.pdf}
+\caption{Simulated delivery at a five-minute interval. Error bars show 95\% Student intervals over 12 network means. P10 denotes the tenth percentile across node runs.}
+\label{fig:aloha}
+\end{figure}
+
+Range is governed by antenna height. With the hive antenna at \SI{0.5}{m} and the gateway antenna at \SI{4}{m}, the first Fresnel zone at the mid-point of a \SI{1}{km} link has a radius of \SI{9.3}{m}, so ground reflection dominates beyond \SI{72}{m}. Free-space loss would predict \SI{23}{km} at SF7 and is the origin of the \SI{15}{km} figures in earlier project documents; the two-ray model gives \SI{1.30}{km}, and \SI{50}{m} of orchard canopy reduces this to \SI{0.62}{km}. SF12 extends these to \SI{2.66}{km} and \SI{1.28}{km} at about 26 times the airtime and transmit energy (\SI{599.4}{mJ} versus \SI{23.4}{mJ} per frame).
 
 \begin{table*}[!t]
-\caption{LoRa Analysis for the 33-Byte Frame (BW \SI{125}{kHz}, CR 4/5, $T = \SI{300}{s}$, \SI{15}{dB} Fade Margin) (\evA)}
+\caption{LoRa Analysis for the 36-Byte Frame (BW \SI{125}{kHz}, CR 4/5, $T = \SI{300}{s}$, \SI{15}{dB} Fade Margin) (\evA)}
 \label{tab:lora}
 \centering
 \footnotesize
@@ -379,12 +408,12 @@ Range is governed by antenna height. With the hive antenna at \SI{0.5}{m} and th
 \cmidrule(lr){6-8}\cmidrule(lr){10-11}
 SF & (ms) & symbols & (dBm) & loss (dB) & free space & two-ray & two-ray + foliage & (mJ) & 1 channel & 3 channels & (1 / 3 channels)\\
 \midrule
-7  & 71.9   & 58 & $-124.5$ & 118.5 & 23.1 & 1.30 & 0.62 & 21.8  & 95.4 & 98.4 & 21 / 63\\
-8  & 133.6  & 53 & $-127.0$ & 121.0 & 30.8 & 1.49 & 0.72 & 40.6  & 91.6 & 97.1 & 12 / 34\\
-9  & 246.8  & 48 & $-129.5$ & 123.5 & 41.1 & 1.72 & 0.83 & 74.9  & 85.0 & 94.7 & 7 / 19\\
-10 & 452.6  & 43 & $-132.0$ & 126.0 & 54.8 & 1.99 & 0.96 & 137.4 & 74.2 & 90.5 & 4 / 10\\
-11 & 987.1  & 48 & $-134.5$ & 128.5 & 73.1 & 2.30 & 1.11 & 299.7 & 52.1 & 80.5 & 2 / 5\\
-12 & 1810.4 & 43 & $-137.0$ & 131.0 & 97.5 & 2.66 & 1.28 & 549.6 & 30.3 & 67.2 & 1 / 3\\
+7 & 77.06 & 63 & $-124.5$ & 118.5 & 23.1 & 1.3 & 0.62 & 23.4 & 95.0 & 98.3 & 20 / 59\\
+8 & 143.87 & 58 & $-127.0$ & 121.0 & 30.8 & 1.49 & 0.72 & 43.7 & 90.9 & 96.9 & 11 / 32\\
+9 & 267.26 & 53 & $-129.5$ & 123.5 & 41.1 & 1.72 & 0.83 & 81.1 & 83.8 & 94.3 & 6 / 17\\
+10 & 493.57 & 48 & $-132.0$ & 126.0 & 54.8 & 1.99 & 0.96 & 149.8 & 72.2 & 89.7 & 4 / 10\\
+11 & 987.14 & 48 & $-134.5$ & 128.5 & 73.1 & 2.3 & 1.11 & 299.7 & 52.1 & 80.5 & 2 / 5\\
+12 & 1974.27 & 48 & $-137.0$ & 131.0 & 97.5 & 2.66 & 1.28 & 599.4 & 27.2 & 64.8 & 1 / 3\\
 \bottomrule
 \end{tabular}
 \end{table*}
@@ -392,12 +421,12 @@ SF & (ms) & symbols & (dBm) & loss (dB) & free space & two-ray & two-ray + folia
 \begin{figure*}[!t]
 \centering
 \includegraphics[width=\textwidth]{figs/fig_lora.pdf}
-\caption{Radio analysis (\evA). (a) Airtime versus payload; dots mark the 33-byte frame. (b) Pure-ALOHA delivery versus hives per gateway for one (solid) and three (dashed) channels; the cross is the event-driven simulation for SF7. (c) Received power versus distance for free space, the two-ray model and two-ray plus \SI{50}{m} of foliage, against SF7 and SF12 sensitivity plus the fade margin.}
+\caption{Radio analysis (\evA). (a) Airtime versus payload; dots mark the 36-byte frame. (b) Pure-ALOHA delivery versus hives per gateway for one (solid) and three (dashed) channels; the cross is the event-driven simulation for SF7. (c) Received power versus distance for free space, the two-ray model and two-ray plus \SI{50}{m} of foliage, against SF7 and SF12 sensitivity plus the fade margin.}
 \label{fig:lora}
 \end{figure*}
 
 \subsection{Node Energy Budget (\evA)}\label{sec:r-energy}
-Table~\ref{tab:energy} and Fig.~\ref{fig:energy} give the budget. With every sensor read every \SI{5}{min} (Policy~A), the node draws \SI{527}{\micro\ampere} on average, 85\% of it in the SCD41; a single \COtwo{} measurement costs about 14 times the charge of a LoRa frame. Autonomy on a \SI{2600}{mAh} cell is 206 days without self-discharge and 181 days with 2\% per month. Measuring \COtwo{} every \SI{30}{min} with the sensor power-gated (Policy~B) lowers the average to \SI{127}{\micro\ampere} and extends autonomy to 545 days; \COtwo{} (40\%), the radio (17\%) and audio capture (12\%) are then the largest consumers. Removing \COtwo{} altogether (Policy~C) gives \SI{77}{\micro\ampere} and 728 days. Even under Policy~A the \SI{0.6}{W} panel yields about \SI{97}{mAh} per day at one equivalent peak-sun hour (60\% charger efficiency), 7.7 times the daily need of \SI{12.6}{mAh}, so the node is energy-neutral unless the panel is persistently shaded. These figures exclude cold-temperature capacity loss and must be confirmed with a current profiler.
+The assumed load in Policy A averages \SI{528}{\micro\ampere}, of which the SCD41 accounts for approximately 85\%. Policy B lowers the estimate to \SI{128}{\micro\ampere}. With 2\% monthly self-discharge, the resulting autonomy estimates are 181 and 541 days on a \SI{2600}{mAh} cell. The calculations in Table~\ref{tab:energy} and Fig.~\ref{fig:energy} assume sleep and sensor gating that the bench loop does not implement. Actual consumption remains unmeasured.
 
 \begin{table}[!t]
 \caption{Bottom-Up Charge per \SI{300}{s} Cycle (Datasheet Typical Values) (\evA)}
@@ -420,10 +449,10 @@ HX711 + bridge & (1.5 + 3.0) mA $\times$ \SI{0.8}{s} & 3.60 & 3.60\\
 Audio capture & (1.4 + 3.3) mA $\times$ \SI{1}{s} & 4.70 & 4.70\\
 MCU housekeeping & \SI{3.3}{mA} $\times$ \SI{0.3}{s} & 0.99 & 0.99\\
 TMP117 & \SI{135}{\micro\ampere} $\times$ \SI{15.5}{ms} & 0.002 & 0.002\\
-LoRa frame (SF7) & \SI{92}{mA} $\times$ \SI{71.9}{ms} & 6.62 & 6.62\\
+LoRa frame (SF7) & \SI{92}{mA} $\times$ \SI{77.06}{ms} & 7.09 & 7.09\\
 \midrule
-Total / average current & & 158.0 / 527\,\si{\micro\ampere} & 38.0 / 127\,\si{\micro\ampere}\\
-Autonomy, \SI{2600}{mAh} & no / 2\%-per-month self-discharge & 206 / 181\,d & 856 / 545\,d\\
+Total / average current & & 158.4 / 528\,\si{\micro\ampere} & 38.4 / 128\,\si{\micro\ampere}\\
+Autonomy, \SI{2600}{mAh} & no / 2\%-per-month self-discharge & 205 / 181\,d & 846 / 541\,d\\
 \bottomrule
 \end{tabular}}
 \end{table}
@@ -436,7 +465,9 @@ Autonomy, \SI{2600}{mAh} & no / 2\%-per-month self-discharge & 206 / 181\,d & 85
 \end{figure*}
 
 \subsection{Brood-Cooling Change Detection (\evA)}\label{sec:r-cusum}
-Table~\ref{tab:cusum} and Fig.~\ref{fig:cusum} summarise the detector study. Under i.i.d.\ variability the firmware detector already false-alarms within 30 days in 37\% of runs; with autocorrelated variability this rises to 86\%, and with an added diurnal component to 93\%, with a median time to the first false alarm of 0.41 day. Both the latched single-sample baseline and the half-rate decay contribute: Page's CUSUM with the same $k$ and $h$ false-alarms in only 0.1\% of i.i.d.\ runs. Autocorrelation is the dominant effect, because slow excursions accumulate in $S_n$ as if they were persistent shifts. Raising the reference value to $k = \SI{0.25}{\celsius}$ (half of a \SI{0.5}{\celsius} design shift) and the threshold to $h = 8$ gives $\mathrm{ARL}_0 = 34$ days in the hardest case. The re-tuned detector flags a \SI{1}{\celsius} drop after a median of \SI{0.92}{h}, a \SI{0.5}{\celsius} drop after \SI{2.5}{h} and the \SI{3.8}{\celsius} collapse used in the firmware unit test after \SI{15}{min}. For a gradual cooling of \SI{0.05}{\celsius\per\hour} the alarm comes after \SI{9.3}{h}, when the brood has cooled by about \SI{0.47}{\celsius} and is still inside its regulated range. The firmware detector looks faster in Table~\ref{tab:cusum}, but only in the 19 to 24\% of runs that had not already raised a false alarm before the change. Because $\mathrm{ARL}_0$ is very sensitive to $\rho$ and $\sigma$, $k$ and $h$ must be calibrated on field data; Fig.~\ref{fig:cusum}(b) is the corresponding design chart.
+Table~\ref{tab:cusum} and Fig.~\ref{fig:cusum} summarise the detector study. Under i.i.d.\ variability the legacy simulated detector already false-alarms within 30 days in 37\% of runs; with autocorrelated variability this rises to 86\%, and with an added diurnal component to 93\%, with a median time to the first false alarm of 0.41 day. Both the latched single-sample baseline and the half-rate decay contribute: Page's CUSUM with the same $k$ and $h$ false-alarms in only 0.1\% of i.i.d.\ runs. Autocorrelation is the dominant effect, because slow excursions accumulate in $S_n$ as if they were persistent shifts. Raising the reference value to $k = \SI{0.25}{\celsius}$ (half of a \SI{0.5}{\celsius} design shift) and the threshold to $h = 8$ gives $\mathrm{ARL}_0 = 34$ days in the hardest case. The re-tuned detector flags a \SI{1}{\celsius} drop after a median of \SI{0.92}{h}, a \SI{0.5}{\celsius} drop after \SI{2.5}{h} and the \SI{3.8}{\celsius} collapse used in the firmware unit test after \SI{15}{min}. For a gradual cooling of \SI{0.05}{\celsius\per\hour} the alarm comes after \SI{9.3}{h}, when the brood has cooled by about \SI{0.47}{\celsius} and is still inside its regulated range. The legacy simulated detector looks faster in Table~\ref{tab:cusum}, but only in the 19 to 24\% of runs that had not already raised a false alarm before the change. Because $\mathrm{ARL}_0$ is very sensitive to $\rho$ and $\sigma$, $k$ and $h$ must be calibrated on field data; Fig.~\ref{fig:cusum}(b) is the corresponding design chart.
+
+We separately replayed 300 seven-day synthetic hourly controls through the actual C++ bench kernel and a causal 24-sample rolling-median Page candidate ($k=0.25$, $h=6$, strict crossing, reset on alarm). The simulated daily sinusoid had amplitude \SI{0.25}{\celsius} with independent Gaussian noise of standard deviation \SI{0.1}{\celsius}. The bench algorithm raised an alarm in 26 controls and the candidate in none. For matched traces with a \SI{0.5}{\celsius} step after 120 hours, the candidate missed all 300. For \SI{1}{\celsius} it detected 257, with median delay eight hours among detections. These hourly results cannot be transferred directly to the five-second bench cycle.
 
 \begin{table}[!t]
 \caption{CUSUM Detectors Under the Brood-Temperature Model (\evA)}
@@ -446,7 +477,7 @@ Table~\ref{tab:cusum} and Fig.~\ref{fig:cusum} summarise the detector study. Und
 \setlength{\tabcolsep}{2.4pt}
 \begin{tabular}{@{}lccc@{}}
 \toprule
- & Firmware & Page & Page\\
+ & Legacy FW & Page & Page\\
  & $k$=0.15, $h$=1.2 & $k$=0.15, $h$=1.2 & $k$=0.25, $h$=8\\
 \midrule
 $P$(false alarm $\le$ 30 d), i.i.d. & 0.37 & 0.00 & 0.00\\
@@ -466,14 +497,14 @@ Median delay (h): \SI{0.5}{\celsius} step & 0.46$^{\dagger}$ & --- & 2.46\\
 \begin{figure*}[!t]
 \centering
 \includegraphics[width=\textwidth]{figs/fig_cusum_mc.pdf}
-\caption{Brood-cooling CUSUM (\evA). (a) Example trace with a \SI{0.05}{\celsius\per\hour} cooling ramp from hour 48; the firmware statistic (red) crosses its threshold long before the change, the re-tuned Page statistic (blue) only after it. (b) In-control average run length versus threshold for three reference values (AR(1) + diurnal model; dotted line: 30 days). (c) Median detection delay versus step size (firmware: runs without a prior false alarm only).}
+\caption{Brood-cooling CUSUM (\evA). (a) Example trace with a \SI{0.05}{\celsius\per\hour} cooling ramp from hour 48; the legacy statistic (red) crosses its threshold long before the change, the re-tuned Page statistic (blue) only after it. (b) In-control average run length versus threshold for three reference values (AR(1) + diurnal model; dotted line: 30 days). (c) Median detection delay versus step size (legacy FW, runs without a prior false alarm only).}
 \label{fig:cusum}
 \end{figure*}
 
 \subsection{Acoustic Front End (\evA)}\label{sec:r-acoustic}
 Fig.~\ref{fig:dsp} reproduces the repository's model-based DSP illustrations. With a Hann window and $\Delta f = \SI{7.81}{Hz}$, synthetic fanning (\SI{140}{Hz}), waggle-like (\SI{240}{Hz}) and piping (\SI{340}{Hz}) components are cleanly separated; a pair of tones \SI{20}{Hz} apart (235 and \SI{255}{Hz}) is resolved with sidelobes about \SI{32}{dB} down instead of \SI{13}{dB} for a rectangular window; and band-energy trajectories respond within one frame to a simulated pre-swarm onset.
 
-The robustness audit (Fig.~\ref{fig:acoustic}) shows where the deployed estimator departs from this ideal. Because \eqref{eq:probe} samples only 5 to 7 discrete frequencies per band with a \SI{62.5}{ms} window whose main lobe is \SI{\pm16}{Hz} wide, its band response ripples by 3.4, 14.0, 16.4 and \SI{23.3}{dB} within the four bands, against at most \SI{0.4}{dB} for \eqref{eq:fft}, so tones that fall between probes are attenuated. With band-limited noise the probe engine's dominant-band accuracy is 94 to 95\% at \SIrange{10}{30}{dB} SNR and 71\% at \SI{0}{dB}, while FFT integration stays at 100\% down to \SI{0}{dB} and 97\% at \SI{-5}{dB}. More importantly, the absolute decision threshold makes the probe engine gain-dependent: its accuracy falls from 90\% at \SI{-6}{dBFS} to chance (25\%) at \SI{-24}{dBFS} and below, whereas a decision on relative band energies is level-invariant by construction. The same effect is visible in Fig.~\ref{fig:dsp}(f), where no band trajectory reaches the illustrated absolute threshold $\tau = 0.12$.
+The robustness audit (Fig.~\ref{fig:acoustic}) shows where the legacy probe estimator departs from this ideal. Because \eqref{eq:probe} samples only 5 to 7 discrete frequencies per band with a \SI{62.5}{ms} window whose main lobe is \SI{\pm16}{Hz} wide, its band response ripples by 3.4, 14.0, 16.4 and \SI{23.3}{dB} within the four bands, against at most \SI{0.4}{dB} for \eqref{eq:fft}, so tones that fall between probes are attenuated. With band-limited noise the probe engine's dominant-band accuracy is 94 to 95\% at \SIrange{10}{30}{dB} SNR and 71\% at \SI{0}{dB}, while FFT integration stays at 100\% down to \SI{0}{dB} and 97\% at \SI{-5}{dB}. More importantly, the absolute decision threshold makes the probe engine gain-dependent: its accuracy falls from 90\% at \SI{-6}{dBFS} to chance (25\%) at \SI{-24}{dBFS} and below, whereas a decision on relative band energies is level-invariant by construction. The same effect is visible in Fig.~\ref{fig:dsp}(f), where no band trajectory reaches the illustrated absolute threshold $\tau = 0.12$.
 
 Table~\ref{tab:dsp} relates the implemented and documented front-end configurations. 256 points at \SI{16}{kHz} resolve the \SIrange{100}{180}{Hz} fanning band with a single bin, while 256 points at \SI{2}{kHz} alias the \SIrange{800}{1200}{Hz} noise band. Decimating the \SI{16}{kHz} I$^2$S stream by four and using a 512-point FFT gives \SI{7.81}{Hz} resolution, covers all four bands with 11 to 51 bins each and needs only \SI{4}{kB} of buffer memory. We recommend this configuration, together with relative band energies and a separate, calibrated loudness gate.
 
@@ -512,7 +543,7 @@ $f_s$ (Hz) & $N$ & $\Delta f$ (Hz) & $f_\mathrm{Nyq}$ (Hz) & Frame (ms) & Buffer
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=\textwidth]{figs/fig_acoustic.pdf}
+\includegraphics[width=0.90\textwidth]{figs/fig_acoustic.pdf}
 \caption{Acoustic robustness audit (\evA). (a) Normalised band response to a pure tone for the repository's DFT-probe estimator (solid) and Hann-windowed FFT integration (dashed); shading marks the four bands. (b) Dominant-band accuracy versus SNR with \SIrange{50}{1500}{Hz} noise. (c) Accuracy versus input level at \SI{30}{dB} SNR; the probe engine's absolute threshold drives it to chance level below \SI{-24}{dBFS}.}
 \label{fig:acoustic}
 \end{figure*}
@@ -522,7 +553,7 @@ The Random Forest separates the four synthetic classes perfectly (five-fold accu
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=\textwidth]{figs/fig_rf_eval.pdf}
+\includegraphics[width=0.90\textwidth]{figs/fig_rf_eval.pdf}
 \caption{Advisory Random Forest on the synthetic parametric dataset. (a) Five-fold cross-validated confusion matrix. (b) Accuracy and macro-F1 versus injected sensor noise in units of the healthy-class standard deviation (mean $\pm$ s.d.\ over 20 draws). (c) Macro-F1 when one sensor is replaced by its healthy-class median; the dotted line is the clean score.}
 \label{fig:rf}
 \end{figure*}
@@ -576,21 +607,23 @@ Antenna in hive & HFSS 2025 R2.4, driven modal & FR-4 and honey materials; \SIra
 \section{Discussion}\label{sec:disc}
 % ===========================================================================
 \subsection{What the Evidence Supports}
-The architecture, telemetry contract and gateway software are implemented and reproducibly tested, and the node firmware compiles and exercises its on-chip measurements. Radio, energy, detection and acoustic performance are supported by analysis with stated assumptions. The field node has not yet transmitted hive data over the air, and we make no claim of field accuracy. Several figures in earlier project documents (including a 15 km range, 94% to 97% diagnostic accuracies, multi-year autonomy, and antenna matching of -25 dB) are not supported by the executable artefacts and are superseded by the analysis above.
+For a separate colony-strength task in MSPB~\cite{mspb2024}, we checked frame counts against the annotation workbook. Of 306 inspection windows, 13 had no numeric count and had previously been coded as zero. After excluding them, we compared 120-tree Random Forests (depth six) on 293 windows from 53 hives. Averaging predictions over three hive-grouped partitions before scoring yielded balanced accuracy of 85.81\% for climate and 85.82\% for fusion. The paired hive bootstrap interval for the difference spanned $-2.39$ to $+2.39$ percentage points. This exploratory comparison does not establish a benefit from adding audio. The outcome is frame coverage, not queen status.
+
+The available evidence supports the host algorithms, frame layout and local gateway behavior. No apiary deployment, multi-channel reception or hardware endurance measurement is claimed. The bench sketch has no active over-the-air transmission path.
 
 \subsection{Design Changes Motivated by This Study}
 \begin{enumerate}
-\item Add a flags byte and a sequence number to the frame (35 bytes, \SI{77.1}{ms} at SF7).
+\item Validate the 36-byte v2 structure over a physical link, including the RSSI mode and burst timing.
 \item Use time-slotted or multi-channel access beyond about 20 hives per channel, and raise the gateway antenna before raising SF.
 \item Measure \COtwo{} every \SI{30}{min} with the SCD41 power-gated.
-\item Replace the firmware detector by Page's CUSUM with a physiological target and $k \approx \SI{0.25}{\celsius}$, $h \approx 8$, recalibrated on field data.
-\item Implement band energies by FFT integration on a decimated \SI{4}{kHz} stream, decide on relative energies, and gate on calibrated loudness.
+\item Compare fixed and adaptive thermal baselines at a measured cadence using independent event annotations.
+\item Integrate the host-tested FFT kernel with microphone capture and measure memory, timing and current.
 \item Drive the gateway HAT through its UART interface (the ``T'' in E22-900T22S denotes a UART module) with air parameters matched to the node, and complete the SX1262 transmit path on the node.
 \item Fix the HFSS port, model the enclosure as a shell with PCB and cell, and run a \SI{24}{h} thermal case with metabolic heat.
 \end{enumerate}
 
 \subsection{Limitations and Threats to Validity}
-The classifier is trained and tested on synthetic data, and the acoustic study uses synthetic tones; the Zenodo real-audio benchmarks were not re-executed. Energy figures use datasheet typical values and an assumed board sleep floor. The radio results rest on a flat-ground two-ray model, an empirical foliage model, an assumed hive-body loss and pure ALOHA without capture. The CUSUM study assumes Gaussian AR(1) variability with $\sigma = \SI{0.15}{\celsius}$, which must be verified in real brood nests. The ingestion benchmark ran on an x86 host, not on the Raspberry Pi. Finally, the project documentation contains inconsistent values for several parameters (FFT size and sampling rate, cell capacity, airtime); throughout this paper we used the values in executable code and in manufacturer datasheets.
+The separate advisory classifier is trained and tested on synthetic data, and the acoustic stress study uses synthetic tones. The six recordings test implementation agreement. The Zenodo real-audio benchmarks were not re-executed. Energy figures use datasheet typical values and an assumed board sleep floor. The radio results rest on a flat-ground two-ray model, an empirical foliage model, an assumed hive-body loss and the stated ALOHA and capture assumptions. The CUSUM study assumes Gaussian AR(1) variability with $\sigma = \SI{0.15}{\celsius}$, which must be verified in real brood nests. The ingestion benchmark ran on an x86 host, not on the Raspberry Pi. Finally, the project documentation contains inconsistent values for several parameters (FFT size and sampling rate, cell capacity, airtime); throughout this paper we used the values in executable code and in manufacturer datasheets.
 
 \subsection{Planned Field Validation}
 A five-hive pilot with \textit{Apis mellifera} and \textit{Apis cerana indica} colonies will (i) measure sleep and active current with a power profiler; (ii) measure RSSI and delivery versus distance and gateway antenna height; (iii) collect labelled audio to calibrate band edges and the loudness gate for both species; (iv) estimate $\sigma$ and $\rho$ of brood temperature to set the CUSUM parameters; and (v) evaluate the advisory model on field labels.
@@ -598,13 +631,15 @@ A five-hive pilot with \textit{Apis mellifera} and \textit{Apis cerana indica} c
 % ===========================================================================
 \section{Conclusion}\label{sec:concl}
 % ===========================================================================
-Beevil Knievel shows that a complete, open hive-monitoring pipeline, integrating in-comb multimodal sensing, on-node feature extraction, a 33-byte LoRa frame, and an offline, power-loss-hardened gateway, can be specified and verified in software before field deployment, and that doing so exposes design issues early. Our analyses indicate that a 100-hive yard can be served at SF7 with scheduled or multi-channel access over \SIrange{0.6}{1.3}{km}, that \COtwo{} sensing rather than radio dominates node energy, that brood-cooling detection must account for autocorrelated variability, and that relative, FFT-integrated band energies are needed for gain-robust acoustic decisions. The next step is the field pilot, which will replace the modelled assumptions with measurements.
+The software tests exposed two distinct risks. Fixed transmission schedules can repeatedly exclude the same hives even when average delivery appears high. Adaptive cooling detectors can suppress small changes along with false alarms. Both findings motivate a controlled bench comparison before field evaluation. The next steps are to verify radio interoperability, measure the energy budget and evaluate sensor data against independent inspections.
 
 \section*{Data Availability}
-Source code, firmware, simulation files and the scripts that regenerate every figure and table in Section~\ref{sec:results} are available in the project repository (\url{https://github.com/atharveeee-netizen/beevil-knievel})~\cite{beevilrepo}.
+Base code is available in the project repository (\url{https://github.com/atharveeee-netizen/beevil-knievel})~\cite{beevilrepo}. The accompanying revision contains the new test harnesses, analysis scripts and result files.
 
 \section*{Acknowledgment}
-The authors thank the IEEE Humanitarian Activities Committee (HAC) and Special Interest Group on Humanitarian Technology (SIGHT) team for project support, and L.~Shankar for contributions to the Beevil Knievel prototype design.
+% TODO(authors): IEEE requires AI-generated text, figures or code to be disclosed in the Acknowledgments
+% (name the system, the sections concerned and the level of use). Add that statement here if it applies.
+The authors thank the IEEE HART (Hardware for AI, Research, \& Talent-building) team, organisers of the HardwAIre Challenge, for project support, and L.~Shankar for contributions to the Beevil Knievel prototype design.
 
 \bibliographystyle{IEEEtran}
 \bibliography{references}

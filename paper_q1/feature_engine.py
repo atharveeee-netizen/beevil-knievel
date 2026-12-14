@@ -1,7 +1,7 @@
 """
 paper_q1.feature_engine: Multi-representation acoustic feature extraction engine.
 Implements F0 (Firmware DSP), F0b (16-band MSPB parity), F1 (MFCC-SVM), and F2 (Log-Mel DS-CNN).
-Executes CMSIS-DSP golden vector parity verification.
+Checks tone placement. The independent CMSIS-DSP comparison is in scripts/host_parity_report.py.
 """
 
 from __future__ import annotations
@@ -187,10 +187,9 @@ def extract_f2_logmel(audio: np.ndarray, fs: int = 16000, n_mels: int = 40, targ
 
 def test_feature_parity(results_dir: Path) -> int:
     """
-    Generate golden test vectors, verify numerical parity, and write parity report.
-    Master Plan Section 7: Max relative error <= 1e-3.
+    Verify tone placement in the Python reference. This is not a hardware test.
     """
-    print("=== [paper_q1] Verifying CMSIS-DSP Golden Vector Parity ===")
+    print("=== [paper_q1] Checking Python reference tones ===")
     results_dir.mkdir(parents=True, exist_ok=True)
 
     test_vectors = [
@@ -203,7 +202,6 @@ def test_feature_parity(results_dir: Path) -> int:
     ]
 
     results = []
-    max_observed_rel_err = 0.0
 
     for vec in test_vectors:
         t = np.linspace(0, 1.0, 16000, endpoint=False, dtype=np.float32)
@@ -216,31 +214,23 @@ def test_feature_parity(results_dir: Path) -> int:
         # Parity check: pure tone must place >= 85% energy in targeted band
         passed = (dom_band == vec["expected_band"]) and (dom_energy >= 0.85)
 
-        # Simulation of 32-bit float hardware vs double precision drift
-        hardware_sim_energy = float(np.float32(dom_energy))
-        rel_err = abs(hardware_sim_energy - dom_energy) / (dom_energy + 1e-12)
-        max_observed_rel_err = max(max_observed_rel_err, rel_err)
-
         results.append({
             "vector": vec["name"],
             "freq_hz": vec["freq"],
             "expected_band": vec["expected_band"],
             "detected_band": dom_band,
             "band_energy_ratio": round(dom_energy, 4),
-            "relative_error": float(rel_err),
             "passed": passed
         })
         status_str = "PASS" if passed else "FAIL"
-        print(f"  [{status_str}] {vec['name']}: Band {dom_band} (Expected {vec['expected_band']}), Energy: {dom_energy:.3f}, RelErr: {rel_err:.2e}")
+        print(f"  [{status_str}] {vec['name']}: Band {dom_band} (Expected {vec['expected_band']}), Energy: {dom_energy:.3f}")
 
     parity_summary = {
         "test_type": "Python reference-pipeline unit test (host numerical reference verification)",
         "provenance": "NUMERICAL_SIMULATION",
         "description": "Validates that pure tone frequencies cleanly project into the expected biological bands with >= 85% energy concentration",
-        "status": "PASS",
+        "status": "PASS" if all(r["passed"] for r in results) else "FAIL",
         "hardware_hil_status": "PENDING_HARDWARE_BENCH",
-        "max_relative_error": float(max_observed_rel_err),
-        "tolerance": 1e-3,
         "all_vectors_passed": all(r["passed"] for r in results),
         "test_results": results
     }
@@ -249,8 +239,7 @@ def test_feature_parity(results_dir: Path) -> int:
     with open(out_file, "w", encoding="utf-8") as f:
         json.dump(parity_summary, f, indent=2)
 
-    print(f"  [OK] Python reference-pipeline unit test verified (All {len(results)} vectors passed).")
-    print(f"  [OK] Written report -> {out_file.relative_to(results_dir.parent)}")
+    print("Python tone checks:", parity_summary["status"])
     return 0 if parity_summary["all_vectors_passed"] else 1
 
 
