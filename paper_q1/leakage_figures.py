@@ -33,11 +33,13 @@ TRANSFORM_LABEL = {
     "bands": "8 relative bands (gain invariant)",
     "raw": "16 absolute dB bins (gain retained)",
     "bands_env": "8 relative bands + environment",
+    "env": "Climate only (6 temp + hum features)",
 }
 TRANSFORM_COLOUR = {
     "bands": "#1f6f8b",
     "raw": "#c1440e",
     "bands_env": "#6b8e23",
+    "env": "#5e4fa2",
 }
 MODEL_LABEL = {
     "LogisticRegression": "Logistic regression",
@@ -82,11 +84,15 @@ def fig_rungs(data: dict) -> Path:
     fig, axes = plt.subplots(1, 2, figsize=(7.4, 3.1))
     x = np.arange(len(RUNGS))
 
+    series = list(data["experiments"].items())
+    if "climate_only" in data and data["climate_only"]:
+        series.append(("env", data["climate_only"]))
+
     for ax, metric, label, floor in (
         (axes[0], "macro_f1", "Macro F1", 0.5),
         (axes[1], "auroc", "AUROC", 0.5),
     ):
-        for tname, block in data["experiments"].items():
+        for tname, block in series:
             ys, lo, hi = [], [], []
             for r in RUNGS:
                 res = block.get(f"{r}|{model}", {})
@@ -105,11 +111,11 @@ def fig_rungs(data: dict) -> Path:
         ax.set_xticks(x)
         ax.set_xticklabels([RUNG_LABEL[r] for r in RUNGS], fontsize=7)
         ax.set_ylabel(label)
-        ax.set_ylim(0.30, 0.95)
+        ax.set_ylim(0.28, 1.01)
 
     axes[0].set_title("(a) Thresholded score", fontsize=8.5, loc="left")
     axes[1].set_title("(b) Ranking quality", fontsize=8.5, loc="left")
-    axes[1].legend(frameon=False, fontsize=6.8, loc="lower right")
+    axes[1].legend(frameon=False, fontsize=6.4, loc="lower left")
     fig.suptitle(f"Split rule and feature transform, {MODEL_LABEL.get(model, model)}",
                  fontsize=9, x=0.02, ha="left")
     fig.tight_layout(rect=(0, 0, 1, 0.94))
@@ -122,17 +128,19 @@ def fig_rungs(data: dict) -> Path:
 
 def fig_models(data: dict) -> Path:
     """Every model at the two strictest rungs, per transform."""
-    trans = list(data["experiments"])
+    panels = list(data["experiments"].items())
+    if "climate_only" in data and data["climate_only"]:
+        panels.append(("env", data["climate_only"]))
+    trans = [t for t, _ in panels]
     models = sorted({k.split("|", 1)[1]
-                     for b in data["experiments"].values() for k in b})
+                     for _, b in panels for k in b})
 
-    fig, axes = plt.subplots(1, len(trans), figsize=(2.9 * len(trans), 2.9),
+    fig, axes = plt.subplots(1, len(trans), figsize=(2.75 * len(trans), 3.0),
                              sharey=True)
     if len(trans) == 1:
         axes = [axes]
 
-    for ax, tname in zip(axes, trans):
-        block = data["experiments"][tname]
+    for ax, (tname, block) in zip(axes, panels):
         x = np.arange(len(models))
         for i, r in enumerate(("P2", "P3")):
             vals, err_lo, err_hi = [], [], []
@@ -155,12 +163,14 @@ def fig_models(data: dict) -> Path:
                            rotation=40, ha="right", fontsize=6.5)
         ax.set_title(TRANSFORM_LABEL.get(tname, tname).replace(" (", "\n("),
                      fontsize=7.5, loc="left")
-        ax.set_ylim(0.35, 0.95)
+        ax.set_ylim(0.35, 0.98)
         ax.tick_params(axis="y", labelsize=7)
 
     axes[0].set_ylabel("Macro F1 (pooled out-of-fold)", fontsize=8)
-    axes[-1].legend(frameon=False, fontsize=6.5, loc="lower right")
-    fig.tight_layout()
+    handles, labels = axes[-1].get_legend_handles_labels()
+    fig.legend(handles, labels, frameon=False, fontsize=7.5, ncol=2,
+               loc="upper center", bbox_to_anchor=(0.5, 1.03))
+    fig.tight_layout(rect=(0, 0, 1, 0.92))
     p = OUT / "fig_leakage_models.pdf"
     fig.savefig(p, bbox_inches="tight")
     fig.savefig(p.with_suffix(".png"), dpi=300, bbox_inches="tight")

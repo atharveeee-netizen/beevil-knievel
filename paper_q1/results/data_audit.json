@@ -622,11 +622,11 @@
     ],
     "date_range": {},
     "phenotypic_inspections": {
-      "total_inspections": 318,
-      "colony_strength_samples": 318,
+      "total_inspections": 298,
+      "colony_strength_samples": 298,
       "colony_strength_distribution": {
         "strong_colonies_ge_20_frames": 199,
-        "moderate_weak_colonies_lt_20_frames": 119
+        "moderate_weak_colonies_lt_20_frames": 99
       },
       "winter_survival_samples": 45,
       "winter_survival_rates": {

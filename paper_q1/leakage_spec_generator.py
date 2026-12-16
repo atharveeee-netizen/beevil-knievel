@@ -400,8 +400,150 @@ def main() -> int:
     p2_models = [k.split("|", 1)[1] for k in block if k.startswith("P2|")]
     best = max(p2_models, key=lambda mo: block[f"P2|{mo}"]["metrics"]["macro_f1"])
     lines.append("")
-    lines.append(f"\\newcommand{{\\LeakHeadlineModel}}{{{best}}}")
+    lines.append(f"\\newcommand{{\\LeakHeadlineModel}}{{{best.replace('_', '\\_')}}}")
     lines.append(f"\\newcommand{{\\LeakHeadlineModelCamel}}{{{camel_model(best)}}}")
+
+    # Headline-model aliases so tables/prose stay aligned if missing-data or seed updates change the P2 winner
+    for tname, blk in experiments.items():
+        t = camel_transform(tname)
+        for rkey, rname in RUNG.items():
+            res = blk.get(f"{rkey}|{best}")
+            if not res:
+                continue
+            met = res["metrics"]
+            ci = res.get("ci95", {})
+            for mkey, mname in METRIC.items():
+                val = met.get(mkey)
+                if val is None or (isinstance(val, float) and val != val):
+                    continue
+                lines.append(f"\\newcommand{{\\LeakHeadline{t}{rname}{mname}}}{{{fmt(val)}}}")
+                if mkey in ci and len(ci[mkey]) == 2:
+                    lines.append(f"\\newcommand{{\\LeakHeadline{t}{rname}{mname}CILo}}{{{fmt(ci[mkey][0])}}}")
+                    lines.append(f"\\newcommand{{\\LeakHeadline{t}{rname}{mname}CIHi}}{{{fmt(ci[mkey][1])}}}")
+            lines.append(f"\\newcommand{{\\LeakHeadline{t}{rname}MacroFonePct}}{{{met['macro_f1'] * 100:.1f}}}")
+        try:
+            bf1 = {r: blk[f"{r}|{best}"]["metrics"]["macro_f1"] for r in RUNG}
+            lines.append(f"\\newcommand{{\\LeakHeadline{t}HiveGap}}{{{bf1['P1'] - bf1['P2']:+.4f}}}")
+            lines.append(f"\\newcommand{{\\LeakHeadline{t}EnvGap}}{{{bf1['P2'] - bf1['P3']:+.4f}}}")
+            lines.append(f"\\newcommand{{\\LeakHeadline{t}TotalGap}}{{{bf1['P0'] - bf1['P2']:+.4f}}}")
+        except KeyError:
+            pass
+    if "bands_env" in experiments and "bands" in experiments:
+        for rkey, rname in (("P2", "Ptwo"), ("P3", "Pthree")):
+            if f"{rkey}|{best}" in experiments["bands_env"] and f"{rkey}|{best}" in experiments["bands"]:
+                eg = (experiments["bands_env"][f"{rkey}|{best}"]["metrics"]["macro_f1"]
+                      - experiments["bands"][f"{rkey}|{best}"]["metrics"]["macro_f1"])
+                lines.append(f"\\newcommand{{\\LeakHeadlineEnvGain{rname}Pts}}{{{eg * 100:+.1f}}}")
+    if rows_json.exists():
+        rdata = json.loads(rows_json.read_text(encoding="utf-8"))
+        rres = rdata.get("results", {})
+        if f"P2|{best}" in rres:
+            lines.append(f"\\newcommand{{\\LeakHeadlineRowsPtwoMacroFone}}{{{fmt(rres[f'P2|{best}']['macro_f1'])}}}")
+            lines.append(f"\\newcommand{{\\LeakHeadlineRowsPtwoMacroFonePct}}{{{rres[f'P2|{best}']['macro_f1'] * 100:.1f}}}")
+        if f"P0|{best}" in rres:
+            lines.append(f"\\newcommand{{\\LeakHeadlineRowsPzeroMacroFone}}{{{fmt(rres[f'P0|{best}']['macro_f1'])}}}")
+        if f"P0|{best}" in rres and f"P2|{best}" in rres:
+            rg = rres[f"P0|{best}"]["macro_f1"] - rres[f"P2|{best}"]["macro_f1"]
+            lines.append(f"\\newcommand{{\\LeakHeadlineRowsGapPts}}{{{rg * 100:+.1f}}}")
+
+    # ---- Climate-only ablation & paired fusion minus climate-only comparisons
+    climate = data.get("climate_only", {})
+    if climate:
+        lines.append("")
+        lines.append(f"\\newcommand{{\\LeakClimateNFeatures}}{{{meta.get('climate_only_features', 6)}}}")
+        for key, res in climate.items():
+            rung, model = key.split("|", 1)
+            r, m = RUNG[rung], camel_model(model)
+            met = res["metrics"]
+            ci = res.get("ci95", {})
+            for mkey, mname in METRIC.items():
+                val = met.get(mkey)
+                if val is None or (isinstance(val, float) and val != val):
+                    continue
+                lines.append(f"\\newcommand{{\\LeakClimate{r}{m}{mname}}}{{{fmt(val)}}}")
+                if mkey in ci and len(ci[mkey]) == 2:
+                    lines.append(f"\\newcommand{{\\LeakClimate{r}{m}{mname}CILo}}{{{fmt(ci[mkey][0])}}}")
+                    lines.append(f"\\newcommand{{\\LeakClimate{r}{m}{mname}CIHi}}{{{fmt(ci[mkey][1])}}}")
+            lines.append(f"\\newcommand{{\\LeakClimate{r}{m}MacroFonePct}}{{{met['macro_f1'] * 100:.1f}}}")
+        c_models = sorted({k.split("|", 1)[1] for k in climate})
+        best_c = max(c_models, key=lambda mo: climate[f"P2|{mo}"]["metrics"]["macro_f1"])
+        lines.append(f"\\newcommand{{\\LeakClimateBestModel}}{{{best_c.replace('_', '\\_')}}}")
+        lines.append(f"\\newcommand{{\\LeakClimateBestPtwoMacroFone}}{{{fmt(climate[f'P2|{best_c}']['metrics']['macro_f1'])}}}")
+        lines.append(f"\\newcommand{{\\LeakClimateBestPtwoBalancedAccuracy}}{{{fmt(climate[f'P2|{best_c}']['metrics']['balanced_accuracy'])}}}")
+        lines.append(f"\\newcommand{{\\LeakClimateBestPtwoAuroc}}{{{fmt(climate[f'P2|{best_c}']['metrics']['auroc'])}}}")
+        lines.append(f"\\newcommand{{\\LeakClimateBestPthreeMacroFone}}{{{fmt(climate[f'P3|{best_c}']['metrics']['macro_f1'])}}}")
+        for rung, rname in (("P1", "Pone"), ("P2", "Ptwo"), ("P3", "Pthree")):
+            vals_f1 = [climate[f"{rung}|{mo}"]["metrics"]["macro_f1"] for mo in c_models if f"{rung}|{mo}" in climate]
+            vals_auc = [climate[f"{rung}|{mo}"]["metrics"]["auroc"] for mo in c_models if f"{rung}|{mo}" in climate]
+            if vals_f1:
+                lines.append(f"\\newcommand{{\\LeakClimate{rname}MinMacroFone}}{{{fmt(min(vals_f1))}}}")
+                lines.append(f"\\newcommand{{\\LeakClimate{rname}MaxMacroFone}}{{{fmt(max(vals_f1))}}}")
+            if vals_auc:
+                lines.append(f"\\newcommand{{\\LeakClimate{rname}MinAuroc}}{{{fmt(min(vals_auc))}}}")
+                lines.append(f"\\newcommand{{\\LeakClimate{rname}MaxAuroc}}{{{fmt(max(vals_auc))}}}")
+
+    paired = data.get("paired_comparisons", {}).get("bands_env_minus_env", {})
+    if paired:
+        lines.append("")
+        for key, comp in paired.items():
+            rung, model = key.split("|", 1)
+            r, m = RUNG[rung], camel_model(model)
+            for mkey, mname in (("macro_f1", "MacroFone"), ("balanced_accuracy", "BalancedAccuracy"), ("auroc", "Auroc")):
+                blk = comp.get(mkey)
+                if not blk:
+                    continue
+                lines.append(f"\\newcommand{{\\LeakFusionOverClimate{r}{m}{mname}}}{{{blk['diff']:+.4f}}}")
+                lines.append(f"\\newcommand{{\\LeakFusionOverClimate{r}{m}{mname}Pts}}{{{blk['diff'] * 100:+.1f}}}")
+                lines.append(f"\\newcommand{{\\LeakFusionOverClimate{r}{m}{mname}CILo}}{{{blk['ci95'][0]:+.4f}}}")
+                lines.append(f"\\newcommand{{\\LeakFusionOverClimate{r}{m}{mname}CIHi}}{{{blk['ci95'][1]:+.4f}}}")
+                lines.append(f"\\newcommand{{\\LeakFusionOverClimate{r}{m}{mname}Pval}}{{{blk['p_two_sided']:.3f}}}")
+        for rung, rname in (("P1", "Pone"), ("P2", "Ptwo"), ("P3", "Pthree")):
+            pdiffs = [v["macro_f1"]["diff"] * 100 for k, v in paired.items() if k.startswith(f"{rung}|") and "macro_f1" in v]
+            if pdiffs:
+                lines.append(f"\\newcommand{{\\LeakFusionOverClimate{rname}MinPts}}{{{min(pdiffs):+.1f}}}")
+                lines.append(f"\\newcommand{{\\LeakFusionOverClimate{rname}MaxPts}}{{{max(pdiffs):+.1f}}}")
+        if f"P2|{best}" in paired and "macro_f1" in paired[f"P2|{best}"]:
+            d2 = paired[f"P2|{best}"]["macro_f1"]
+            lines.append(f"\\newcommand{{\\LeakFusionOverClimateHeadPtwoPts}}{{{d2['diff'] * 100:+.1f}}}")
+            lines.append(f"\\newcommand{{\\LeakFusionOverClimateHeadPtwoPval}}{{{d2['p_two_sided']:.3f}}}")
+        if f"P3|{best}" in paired and "macro_f1" in paired[f"P3|{best}"]:
+            d3 = paired[f"P3|{best}"]["macro_f1"]
+            lines.append(f"\\newcommand{{\\LeakFusionOverClimateHeadPthreePts}}{{{d3['diff'] * 100:+.1f}}}")
+            lines.append(f"\\newcommand{{\\LeakFusionOverClimateHeadPthreePval}}{{{d3['p_two_sided']:.3f}}}")
+
+    # ---- Historical 306-row missing-zero baseline comparison
+    hist_ladder = REPO_ROOT / "paper_q1" / "results" / "historical_306" / "leakage_ladder.json"
+    hist_csv = REPO_ROOT / "paper_q1" / "results" / "historical_306" / "mspb_colony_strength_features.csv"
+    if hist_ladder.exists():
+        hl = json.loads(hist_ladder.read_text(encoding="utf-8"))
+        lines.append("")
+        h_n = int(hl["metadata"]["n_rows"])
+        lines.append(f"\\newcommand{{\\LeakHistNRows}}{{{h_n}}}")
+        if n_feat_rows is not None:
+            lines.append(f"\\newcommand{{\\LeakExcludedUnmeasuredN}}{{{h_n - n_feat_rows}}}")
+        if hist_csv.exists():
+            import pandas as pd
+            hdf = pd.read_csv(hist_csv)
+            lines.append(f"\\newcommand{{\\LeakHistNStrong}}{{{int(hdf['is_strong'].sum())}}}")
+            lines.append(f"\\newcommand{{\\LeakHistNWeak}}{{{int((1 - hdf['is_strong']).sum())}}}")
+        hexp = hl.get("experiments", {})
+        if "bands" in hexp:
+            for m in ("HistGradientBoosting", "RandomForest"):
+                if f"P2|{m}" in hexp["bands"]:
+                    lines.append(f"\\newcommand{{\\LeakHistBandsPtwo{camel_model(m)}MacroFone}}{{{fmt(hexp['bands'][f'P2|{m}']['metrics']['macro_f1'])}}}")
+        if "bands_env" in hexp:
+            for m in ("HistGradientBoosting", "RandomForest"):
+                if f"P2|{m}" in hexp["bands_env"]:
+                    lines.append(f"\\newcommand{{\\LeakHistBandsEnvPtwo{camel_model(m)}MacroFone}}{{{fmt(hexp['bands_env'][f'P2|{m}']['metrics']['macro_f1'])}}}")
+        try:
+            from scipy.stats import wilcoxon
+            hgaps = [blk[f"P0|{mo}"]["metrics"]["macro_f1"] - blk[f"P2|{mo}"]["metrics"]["macro_f1"]
+                     for blk in hexp.values() for mo in {k.split("|", 1)[1] for k in blk}]
+            if hgaps:
+                lines.append(f"\\newcommand{{\\LeakHistPairsMeanGap}}{{{np.mean(hgaps):+.4f}}}")
+                lines.append(f"\\newcommand{{\\LeakHistPairsWilcoxonP}}{{{wilcoxon(hgaps, alternative='two-sided').pvalue:.3f}}}")
+        except Exception:
+            pass
 
     # pre-registered verdict, per transform and model
     lines.append("")
@@ -422,8 +564,8 @@ def main() -> int:
 
     body = "\n".join(lines) + "\n"
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    OUT_TEX.write_text(body, encoding="utf-8")
-    OUT_STY.write_text(body, encoding="utf-8")
+    OUT_TEX.write_text(body, encoding="utf-8", newline="\n")
+    OUT_STY.write_text(body, encoding="utf-8", newline="\n")
 
     print(f"wrote {OUT_TEX}")
     print(f"wrote {OUT_STY}")

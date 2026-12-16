@@ -172,6 +172,47 @@ def bootstrap_over_hives(y, p, hives, n_boot, seed) -> Dict[str, List[float]]:
             for k, v in draws.items() if v}
 
 
+def bootstrap_paired_diff_over_hives(
+    y: np.ndarray,
+    p_a: np.ndarray,
+    p_b: np.ndarray,
+    hives: np.ndarray,
+    n_boot: int,
+    seed: int,
+) -> Dict[str, Dict[str, object]]:
+    """Paired hive-cluster bootstrap for metric(A) - metric(B)."""
+    rng = np.random.default_rng(seed)
+    unique = np.unique(hives)
+    idx_by_hive = {h: np.flatnonzero(hives == h) for h in unique}
+    keys = ("macro_f1", "balanced_accuracy", "auroc", "pr_auc")
+    diffs: Dict[str, List[float]] = {k: [] for k in keys}
+
+    obs_a = score_block(y, p_a)
+    obs_b = score_block(y, p_b)
+
+    for _ in range(n_boot):
+        pick = rng.choice(unique, size=len(unique), replace=True)
+        rows = np.concatenate([idx_by_hive[h] for h in pick])
+        sa = score_block(y[rows], p_a[rows])
+        sb = score_block(y[rows], p_b[rows])
+        for k in keys:
+            if not (np.isnan(sa[k]) or np.isnan(sb[k])):
+                diffs[k].append(sa[k] - sb[k])
+
+    out: Dict[str, Dict[str, object]] = {}
+    for k in keys:
+        obs_d = obs_a[k] - obs_b[k] if not (np.isnan(obs_a[k]) or np.isnan(obs_b[k])) else float("nan")
+        arr = np.asarray(diffs[k], dtype=float)
+        if len(arr) and not np.isnan(obs_d):
+            p_two = 2.0 * min(float(np.mean(arr <= 0.0)), float(np.mean(arr >= 0.0)))
+            out[k] = {
+                "diff": float(obs_d),
+                "ci95": [float(np.percentile(arr, 2.5)), float(np.percentile(arr, 97.5))],
+                "p_two_sided": float(min(1.0, p_two)),
+            }
+    return out
+
+
 # ---------------------------------------------------------------- rungs
 def run_rung(rung: str, df: pd.DataFrame, cols: List[str]):
     """Pool predictions for one rung. Returns (preds, eval_mask)."""
@@ -256,15 +297,24 @@ def main() -> int:
             "dataset": "MSPB (Zenodo 11398835)",
             "target": "is_strong (colony strength, total frames >= 20)",
             "unit_of_analysis": "inspection event",
+            "missing_label_policy": "drop (unmeasured inspections with no numeric frame counts excluded)",
             "n_rows": int(len(df)),
             "n_hives": int(df[GROUPS].nunique()),
             "seeds": list(SEEDS),
             "bootstrap_resamples": N_BOOT,
             "bootstrap_unit": "hive",
             "transforms": {k: len(v) for k, v in TRANSFORMS.items()},
+            "climate_only_features": len(ENVIRONMENT),
         },
         "experiments": {},
+        "climate_only": {},
+        "paired_comparisons": {
+            "bands_env_minus_env": {},
+            "bands_env_minus_bands": {},
+        },
     }
+
+    preds_store: Dict[Tuple[str, str], Tuple[Dict[str, np.ndarray], np.ndarray]] = {}
 
     for tname, cols in TRANSFORMS.items():
         missing = [c for c in cols if c not in df.columns]
@@ -277,6 +327,7 @@ def main() -> int:
         for rung in RUNGS:
             print(f"--- {rung} ---")
             preds, mask = run_rung(rung, df, cols)
+            preds_store[(tname, rung)] = (preds, mask)
             y = df[TARGET].to_numpy(int)[mask]
             hives = df[GROUPS].to_numpy()[mask]
 
@@ -291,6 +342,44 @@ def main() -> int:
                       f"n={s['n']:4d} "
                       f"CI=[{ci_f1[0]:.3f},{ci_f1[1]:.3f}]")
         payload["experiments"][tname] = block  # type: ignore[index]
+
+    # ---- Climate-only ablation (6 environmental features) & paired bootstrap vs fusion
+    print(f"\n===== transform: env (climate only, {len(ENVIRONMENT)} features) =====")
+    env_block: Dict[str, dict] = {}
+    for rung in RUNGS:
+        print(f"--- {rung} ---")
+        preds_env, mask = run_rung(rung, df, ENVIRONMENT)
+        preds_store[("env", rung)] = (preds_env, mask)
+        y = df[TARGET].to_numpy(int)[mask]
+        hives = df[GROUPS].to_numpy()[mask]
+        for name, p in preds_env.items():
+            s = score_block(y, p)
+            ci = bootstrap_over_hives(y, p, hives, N_BOOT, seed=999)
+            env_block[f"{rung}|{name}"] = {"metrics": s, "ci95": ci}
+            ci_f1 = ci.get("macro_f1", [float("nan")] * 2)
+            print(f"  {name:22s} F1={s['macro_f1']:.4f} "
+                  f"BA={s['balanced_accuracy']:.4f} "
+                  f"AUROC={s['auroc']:.4f} "
+                  f"n={s['n']:4d} "
+                  f"CI=[{ci_f1[0]:.3f},{ci_f1[1]:.3f}]")
+
+            if ("bands_env", rung) in preds_store:
+                preds_be, mask_be = preds_store[("bands_env", rung)]
+                if np.array_equal(mask_be, mask):
+                    p_be = preds_be[name]
+                    payload["paired_comparisons"]["bands_env_minus_env"][f"{rung}|{name}"] = (  # type: ignore[index]
+                        bootstrap_paired_diff_over_hives(y, p_be, p, hives, N_BOOT, seed=999)
+                    )
+            if ("bands", rung) in preds_store and ("bands_env", rung) in preds_store:
+                preds_be, mask_be = preds_store[("bands_env", rung)]
+                preds_b, mask_b = preds_store[("bands", rung)]
+                if np.array_equal(mask_be, mask_b):
+                    y_b = df[TARGET].to_numpy(int)[mask_be]
+                    h_b = df[GROUPS].to_numpy()[mask_be]
+                    payload["paired_comparisons"]["bands_env_minus_bands"][f"{rung}|{name}"] = (  # type: ignore[index]
+                        bootstrap_paired_diff_over_hives(y_b, preds_be[name], preds_b[name], h_b, N_BOOT, seed=999)
+                    )
+    payload["climate_only"] = env_block
 
     OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
     OUT_JSON.write_text(json.dumps(payload, indent=2), encoding="utf-8")
@@ -307,6 +396,14 @@ def main() -> int:
               f"P2={f1['P2']:.4f} P3={f1['P3']:.4f} "
               f"| total(P0-P2)={f1['P0'] - f1['P2']:+.4f} "
               f"env(P2-P3)={f1['P2'] - f1['P3']:+.4f}")
+
+    print("\n=== paired delta: bands_env minus climate_only at P2 & P3 (macro F1) ===")
+    cmp_env = payload["paired_comparisons"]["bands_env_minus_env"]  # type: ignore[index]
+    for rung in ("P2", "P3"):
+        for model in make_models(0):
+            d = cmp_env.get(f"{rung}|{model}", {}).get("macro_f1")
+            if d:
+                print(f"  {rung}|{model:22s} diff={d['diff']:+.4f} CI=[{d['ci95'][0]:+.4f},{d['ci95'][1]:+.4f}] p={d['p_two_sided']:.3f}")
     return 0
 
 

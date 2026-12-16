@@ -51,13 +51,25 @@ def parse_tag_to_hive_mapping(raw_mspb_dir: Path) -> Dict[int, int]:
     return tag_to_hive
 
 
-def parse_colony_strength_evaluations(raw_mspb_dir: Path) -> pd.DataFrame:
+def parse_colony_strength_evaluations(
+    raw_mspb_dir: Path,
+    missing_policy: str = "drop",
+) -> pd.DataFrame:
     """
     Parses Evaluations 1 to 6 from D1_ant.xlsx.
     Calculates total frames covered by bees across all brood and honey chambers.
     Labels colonies as strong (1) if total_frames >= 20.0, else 0 (moderate/weak),
     following the MSPB published paper standard (Zhu et al. 2024).
+
+    missing_policy:
+      - "drop" (default): exclude inspections with zero numeric chamber counts
+        (blank or '.' cells in D1_ant.xlsx) so missing evaluations are never
+        coerced into total_frames=0.0, is_strong=0.
+      - "zero": historical behavior treating unmeasured rows as 0.0 frames.
     """
+    if missing_policy not in ("drop", "zero"):
+        raise ValueError(f"Unsupported missing_policy={missing_policy!r}; expected 'drop' or 'zero'")
+
     tag_to_hive = parse_tag_to_hive_mapping(raw_mspb_dir)
     d1_ant_path = raw_mspb_dir / "D1_ant.xlsx"
     if not d1_ant_path.exists():
@@ -67,11 +79,14 @@ def parse_colony_strength_evaluations(raw_mspb_dir: Path) -> pd.DataFrame:
     eval_sheets = [s for s in xl1.sheet_names if s.startswith("Evaluation")]
 
     records = []
+    dropped_unmeasured = 0
     for s in eval_sheets:
         df = pd.read_excel(xl1, s)
         sub = df.iloc[1:].copy()
         frame_cols = sub.columns[4:10]
-        frames_sum = sub[frame_cols].apply(pd.to_numeric, errors="coerce").fillna(0).sum(axis=1)
+        frames_numeric = sub[frame_cols].apply(pd.to_numeric, errors="coerce")
+        has_measurement = frames_numeric.notna().sum(axis=1) > 0
+        frames_sum = frames_numeric.fillna(0).sum(axis=1)
 
         for idx, r in sub.iterrows():
             raw_hive_val = r.iloc[2]
@@ -82,6 +97,10 @@ def parse_colony_strength_evaluations(raw_mspb_dir: Path) -> pd.DataFrame:
                     continue
                 hive_id = tag_to_hive.get(nec_id, tag_to_hive.get(200000 + nec_id, None))
                 if hive_id is None:
+                    continue
+
+                if missing_policy == "drop" and not bool(has_measurement.loc[idx]):
+                    dropped_unmeasured += 1
                     continue
 
                 insp_date = pd.to_datetime(r["Dates"])
@@ -103,7 +122,10 @@ def parse_colony_strength_evaluations(raw_mspb_dir: Path) -> pd.DataFrame:
 
     df_res = pd.DataFrame(records)
     # Remove duplicate hive evaluations within same round if any
-    df_res = df_res.drop_duplicates(subset=["evaluation_round", "hive_id"])
+    if not df_res.empty:
+        df_res = df_res.drop_duplicates(subset=["evaluation_round", "hive_id"])
+    df_res.attrs["missing_policy"] = missing_policy
+    df_res.attrs["dropped_unmeasured"] = dropped_unmeasured
     return df_res
 
 

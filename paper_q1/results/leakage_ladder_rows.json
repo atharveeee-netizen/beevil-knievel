@@ -6,7 +6,7 @@
     "unit_of_analysis": "telemetry row",
     "transform": "eight relative bands, gain invariant",
     "max_rows_per_window": 300,
-    "n_rows": 89372,
+    "n_rows": 86015,
     "n_hives": 53,
     "seeds": [
       0
@@ -15,40 +15,40 @@
   },
   "results": {
     "P0|LogisticRegression": {
-      "macro_f1": 0.6889459686167763,
-      "balanced_accuracy": 0.6999242065322027,
-      "auroc": 0.7610660873460742,
-      "n": 89372
+      "macro_f1": 0.714442953600243,
+      "balanced_accuracy": 0.729916771765177,
+      "auroc": 0.8003594950481392,
+      "n": 86015
     },
     "P0|RandomForest": {
-      "macro_f1": 0.7753605768188009,
-      "balanced_accuracy": 0.7742720517256046,
-      "auroc": 0.8581581649983636,
-      "n": 89372
+      "macro_f1": 0.7878591748616192,
+      "balanced_accuracy": 0.7892952480248697,
+      "auroc": 0.8765787841935032,
+      "n": 86015
     },
     "P0|HistGradientBoosting": {
-      "macro_f1": 0.7406659076812397,
-      "balanced_accuracy": 0.7480086728148518,
-      "auroc": 0.8282943503781841,
-      "n": 89372
+      "macro_f1": 0.7570862832929393,
+      "balanced_accuracy": 0.7706484160602787,
+      "auroc": 0.8544398748328513,
+      "n": 86015
     },
     "P2|LogisticRegression": {
-      "macro_f1": 0.6784412601886585,
-      "balanced_accuracy": 0.6880603786993594,
-      "auroc": 0.7370207434287546,
-      "n": 89372
+      "macro_f1": 0.7106624471025992,
+      "balanced_accuracy": 0.7259624326009688,
+      "auroc": 0.7945222684460114,
+      "n": 86015
     },
     "P2|RandomForest": {
-      "macro_f1": 0.6831978126175992,
-      "balanced_accuracy": 0.6815991056479456,
-      "auroc": 0.7337066238605312,
-      "n": 89372
+      "macro_f1": 0.7153605692177814,
+      "balanced_accuracy": 0.7167191656285574,
+      "auroc": 0.7830040870902508,
+      "n": 86015
     },
     "P2|HistGradientBoosting": {
-      "macro_f1": 0.6852109520060921,
-      "balanced_accuracy": 0.6894253382241661,
-      "auroc": 0.7433645425293416,
-      "n": 89372
+      "macro_f1": 0.7135709889745179,
+      "balanced_accuracy": 0.7249865346737897,
+      "auroc": 0.7933414451128453,
+      "n": 86015
     }
   }
 }

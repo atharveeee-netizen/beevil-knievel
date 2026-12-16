@@ -5,7 +5,7 @@ The Editors-in-Chief
 *Computers and Electronics in Agriculture*  
 Elsevier
 
-**Date:** November 12, 2026
+**Date:** December 16, 2026
 
 **Subject:** Submission of Original Research Article: *"Split Protocol or Feature Transform? Explaining Generalisation Gaps in Acoustic Honeybee Colony Classification"*
 
@@ -19,25 +19,23 @@ Acoustic machine learning models for honeybee (*Apis mellifera*) colony state mo
 2. **Feature Encoding**: Fixed-gain audio representations retain microphone gain and site-specific acoustics, acting as acoustic fingerprints rather than state descriptors.
 
 ### Key Contributions & Findings
-To resolve this debate, we design and execute a pre-registered benchmark evaluated on the multi-sensor public dataset MSPB (comprising 1,836,914 telemetry rows and 306 verified physical inspections across 53 hives in two apiaries):
-- **Empirical Quantification of Leakage**: We reproduce published row-level evaluation protocols and demonstrate that random row splits indeed inflate classification performance by up to +9.2 macro-F1 points (and over +14% raw accuracy) for high-capacity models like Random Forests.
-- **Resolution via Unit of Analysis**: We prove that aggregating continuous audio streams to the physical inspection event level completely eliminates the hive-leakage gap ($p = 0.81$ across model-transform pairs), while simultaneously raising the out-of-fold generalization score from 0.68 to 0.74 macro F1.
-- **Acoustic vs. Environmental Information**: We show that relative band energies provide gain invariance, and that indoor brood microclimate telemetry contributes a robust +8.5 F1 gain that reliably transfers to an unseen geographical apiary.
-- **Reproducibility & Provenance**: Every single numeric claim, table, and figure in the manuscript is generated programmatically from publicly archived raw data and open-source verification scripts, with zero manual number typing.
+To resolve this debate, we execute a structured benchmark on the public MSPB dataset (1,836,914 raw telemetry rows and 293 measured physical inspections across 53 hives in two apiaries, excluding 13 unmeasured inspections rather than encoding blank cells as zeros):
+- **Empirical Quantification of Leakage**: Reproducing published row-level evaluation protocols (202,364 rows across 293 windows) demonstrates that random row splits reach 88.0% accuracy vs 77.0% under hive holdout (+11.0 pp), while in our controlled 300-row/window comparison random splits inflate Random Forest performance by +7.2 macro-F1 points (`0.7879` to `0.7154`).
+- **Resolution via Unit of Analysis**: Aggregating continuous streams to the physical inspection event eliminates systematic hive-leakage across gain-invariant bands and fusion (`p = 0.188` across 15 model-transform pairs), while raising out-of-fold unseen-hive macro F1 from `0.7154` to `0.7749` (Random Forest).
+- **Climate Dominance Over Acoustics**: While adding indoor temperature and humidity raises acoustic-band macro F1 by `+9.8` to `+14.4` points and transfers across apiaries, evaluating the 6 climate features alone matches or exceeds acoustic fusion across unseen hives (`0.8434`–`0.8970`), unseen apiaries (`0.8117`–`0.8709`), and temporal holdout (up to `0.8451` vs a `-32.3` to `-8.3` point F1 drop when acoustics are included).
+- **Reproducibility & Provenance**: Every numeric claim, table, and figure in the manuscript is generated programmatically from verified public data and reproducible analysis scripts.
 
 ### Author Disclosures
 - **Originality**: This manuscript is original, has not been published previously, and is not currently under consideration for publication elsewhere.
-- **Related Work Separation**: A preliminary hardware architecture and telemetry specification for edge sensing was presented at an IEEE student conference. The present journal manuscript contains entirely new scientific investigations, methodological analyses, dataset evaluations, statistical tests, and findings that do not overlap with the conference paper.
+- **Related Work Separation**: **[AUTHORS TO CONFIRM BEFORE SUBMISSION]** A separate unpublished conference manuscript in the project repository addresses edge-node hardware/telemetry architecture; none of the empirical leakage, missing-label, or climate-ablation studies reported here appear in that draft.
 - **Competing Interests**: The authors declare that they have no known competing financial interests or personal relationships that could have appeared to influence the work reported in this paper.
 
-We believe this work addresses a critical methodological challenge in precision apiculture and provides agricultural AI researchers with clear, practical evaluation guidelines for robust bioacoustic monitoring.
+We believe this work addresses a critical methodological challenge in precision apiculture and provides agricultural AI researchers with clear, practical evaluation guidelines for robust colony monitoring.
 
 Thank you very much for your time and consideration of our work.
 
 Sincerely,
 
 **Atharve Dahima** (Corresponding Author)  
-Department of Electronics and Communication Engineering  
-Malaviya National Institute of Technology Jaipur, Rajasthan, India  
-Email: 2022uec1404@mnit.ac.in  
+**[CONFIRM AUTHOR LIST / AFFILIATION / EMAIL BEFORE SUBMISSION — differs across `main.tex` (Independent), `CREDIT_AUTHOR_STATEMENT.md` (3 authors), MNIT Jaipur (`2022uec1404@mnit.ac.in`), and `LICENSE` (Rashtriya Raksha University)]**
 

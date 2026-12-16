@@ -32,10 +32,13 @@ def build_canonical_band_mapping(spec_path: Path) -> List[Tuple[float, float, st
 def extract_mspb_7day_features(
     data_dir: Path,
     spec_path: Path,
-    output_path: Optional[Path] = None
+    output_path: Optional[Path] = None,
+    missing_policy: str = "drop",
 ) -> pd.DataFrame:
     raw_mspb = data_dir / "raw" / "mspb"
-    df_evals = parse_colony_strength_evaluations(raw_mspb)
+    df_evals = parse_colony_strength_evaluations(raw_mspb, missing_policy=missing_policy)
+    dropped = df_evals.attrs.get("dropped_unmeasured", 0)
+    print(f"[MSPBBandExtractor] Evaluation missing_policy={missing_policy!r} (dropped {dropped} unmeasured rows; {len(df_evals)} candidate inspections)")
     if df_evals.empty:
         raise RuntimeError("No colony strength evaluations found in D1_ant.xlsx.")
 
@@ -202,14 +205,29 @@ def extract_mspb_7day_features(
 
     if output_path:
         output_path.parent.mkdir(parents=True, exist_ok=True)
-        df_out.to_csv(output_path, index=False)
+        df_out.to_csv(output_path, index=False, lineterminator="\n")
         print(f"[MSPBBandExtractor] Saved feature dataset to {output_path}")
 
     return df_out
 
 
 if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Build 7-day pre-inspection MSPB features.")
+    parser.add_argument(
+        "--missing-policy",
+        choices=("drop", "zero"),
+        default="drop",
+        help="How to handle inspections with no numeric chamber frame counts (default: drop).",
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=Path("data") / "processed" / "mspb_colony_strength_features.csv",
+        help="Output CSV path.",
+    )
+    args = parser.parse_args()
     d_dir = Path("data")
     s_path = Path("spec/beevil_spec.yaml")
-    out_csv = d_dir / "processed" / "mspb_colony_strength_features.csv"
-    extract_mspb_7day_features(d_dir, s_path, out_csv)
+    extract_mspb_7day_features(d_dir, s_path, args.output, missing_policy=args.missing_policy)

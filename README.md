@@ -13,7 +13,7 @@
 
 Beevil Knievel combines bench firmware for the nRF52840, a Python gateway, demonstration interfaces and offline research pipelines. The sketch assembles a 36-byte v2 structure and logs readings over USB. End-to-end radio reception, microphone capture, board power and field performance remain unverified.
 
-The historical feature table contains 306 inspections. In 13 rows, missing frame counts were encoded as zero. On the 293 inspections with numeric counts, pooled held-out-hive balanced accuracy was 85.81% for climate and 85.82% for fusion. See [the sensitivity analysis](paper/results/inspection_sensitivity.json) and [host checks](HOST_VALIDATION.md). Historical results need reanalysis before use in a submission.
+In the earlier 306-row snapshot, 13 inspections with no numeric frame counts were encoded as zero. Excluding unmeasured inspections (`missing_policy='drop'`) yields **293 measured inspections** across 53 physical hives (`194` strong, `99` weak); the 306-row snapshot is preserved in [`paper_q1/results/historical_306/`](paper_q1/results/historical_306/) and the missing-label, climate-only (`env`), and host checks are summarized in [`HOST_VALIDATION.md`](HOST_VALIDATION.md) and [`paper_q1/manuscript_leakage/README.md`](paper_q1/manuscript_leakage/README.md). On the cleaned `293`-inspection leakage ladder, 6 indoor climate features alone match or exceed acoustic-plus-climate fusion across unseen hives (`0.8434`–`0.8970`), unseen apiaries (`0.8117`–`0.8709`), and temporal holdout (up to `0.8451`).
 
 > [!IMPORTANT]
 > **No live apiary deployment.** The processed MSPB table comes from third-party field observations. Host checks use simulated UART traffic, synthetic signals and six unlabelled recordings. Radio and energy budgets are models.
@@ -22,22 +22,22 @@ The historical feature table contains 306 inspections. In 13 rows, missing frame
 
 ## 2. Key Results
 
-The following benchmark metrics are generated programmatically across 15 outer test folds with complete physical colony isolation (\texttt{hive\_id} grouping) from [`paper_q1/results/main_results.json`](paper_q1/results/main_results.json):
+The following benchmark metrics are generated programmatically across 15 outer test folds with complete physical colony isolation (`hive_id` grouping) on the cleaned `293`-inspection dataset from [`paper_q1/results/main_results.json`](paper_q1/results/main_results.json) (acoustic-only and multimodal baselines; see [`paper_q1/results/leakage_ladder.json`](paper_q1/results/leakage_ladder.json) for the 6-feature climate-only ablation):
 
 <!-- RESULTS:START -->
 | Task | Dataset | Protocol | Model | Balanced Accuracy (Mean ± SD) | Macro F1 | AUROC | Provenance |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| Colony Strength (T4) | MSPB (53 Hives) | StratifiedGroupKFold (k=5, 15 Folds) | Floor: Majority Class | 50.00% ± 0.00% | 0.3873 | 0.5000 | `REAL_PUBLIC_DATASET` |
-| Colony Strength (T4) | MSPB (53 Hives) | StratifiedGroupKFold (k=5, 15 Folds) | Floor: Stratified Random | 50.50% ± 4.75% | 0.5018 | 0.5050 | `REAL_PUBLIC_DATASET` |
-| Colony Strength (T4) | MSPB (53 Hives) | StratifiedGroupKFold (k=5, 15 Folds) | Repo Heuristic V1 | 73.50% ± 5.92% | 0.7491 | 0.7350 | `REAL_PUBLIC_DATASET` |
-| Colony Strength (T4) | MSPB (53 Hives) | StratifiedGroupKFold (k=5, 15 Folds) | F0: Logistic Regression | 71.90% ± 5.66% | 0.7090 | 0.7759 | `REAL_PUBLIC_DATASET` |
-| Colony Strength (T4) | MSPB (53 Hives) | StratifiedGroupKFold (k=5, 15 Folds) | F0: Random Forest | 70.67% ± 4.21% | 0.7093 | 0.7939 | `REAL_PUBLIC_DATASET` |
-| Colony Strength (T4) | MSPB (53 Hives) | StratifiedGroupKFold (k=5, 15 Folds) | F0: HistGradientBoosting | 73.17% ± 6.32% | 0.7319 | 0.8182 | `REAL_PUBLIC_DATASET` |
-| Colony Strength (T4) | MSPB (53 Hives) | StratifiedGroupKFold (k=5, 15 Folds) | F0: MLP (TinyML Candidate) | 72.95% ± 4.90% | 0.7268 | 0.7963 | `REAL_PUBLIC_DATASET` |
-| Colony Strength (T4) | MSPB (53 Hives) | StratifiedGroupKFold (k=5, 15 Folds) | SVM (RBF on F0) | 70.49% ± 4.47% | 0.7015 | 0.7670 | `REAL_PUBLIC_DATASET` |
-| Colony Strength (T4) | MSPB (53 Hives) | StratifiedGroupKFold (k=5, 15 Folds) | Deep MLP | 70.92% ± 4.18% | 0.7114 | 0.7974 | `REAL_PUBLIC_DATASET` |
-| Colony Strength (T4) | MSPB (53 Hives) | StratifiedGroupKFold (k=5, 15 Folds) | **Multi-Modal Early Fusion** | **81.96% ± 5.52%** | **0.8312** | **0.8964** | `REAL_PUBLIC_DATASET` |
-| Colony Strength (T4) | MSPB (53 Hives) | StratifiedGroupKFold (k=5, 15 Folds) | Hive-Adaptive Normalization | 72.80% ± 5.02% | 0.7164 | 0.7828 | `REAL_PUBLIC_DATASET` |
+| Colony Strength (T4) | MSPB (293 insp., 53 Hives) | StratifiedGroupKFold (k=5, 15 Folds) | Floor: Majority Class | 50.00% ± 0.00% | 0.3984 | 0.5000 | `REAL_PUBLIC_DATASET` |
+| Colony Strength (T4) | MSPB (293 insp., 53 Hives) | StratifiedGroupKFold (k=5, 15 Folds) | Floor: Stratified Random | 50.20% ± 3.53% | 0.4995 | 0.5020 | `REAL_PUBLIC_DATASET` |
+| Colony Strength (T4) | MSPB (293 insp., 53 Hives) | StratifiedGroupKFold (k=5, 15 Folds) | Repo Heuristic V1 | 76.56% ± 5.38% | 0.7889 | 0.7656 | `REAL_PUBLIC_DATASET` |
+| Colony Strength (T4) | MSPB (293 insp., 53 Hives) | StratifiedGroupKFold (k=5, 15 Folds) | F0: Logistic Regression | 76.58% ± 5.15% | 0.7508 | 0.8416 | `REAL_PUBLIC_DATASET` |
+| Colony Strength (T4) | MSPB (293 insp., 53 Hives) | StratifiedGroupKFold (k=5, 15 Folds) | F0: Random Forest | 77.95% ± 4.96% | 0.7837 | 0.8652 | `REAL_PUBLIC_DATASET` |
+| Colony Strength (T4) | MSPB (293 insp., 53 Hives) | StratifiedGroupKFold (k=5, 15 Folds) | F0: HistGradientBoosting | 76.15% ± 4.09% | 0.7507 | 0.8663 | `REAL_PUBLIC_DATASET` |
+| Colony Strength (T4) | MSPB (293 insp., 53 Hives) | StratifiedGroupKFold (k=5, 15 Folds) | F0: MLP (TinyML Candidate) | 77.31% ± 5.58% | 0.7601 | 0.8520 | `REAL_PUBLIC_DATASET` |
+| Colony Strength (T4) | MSPB (293 insp., 53 Hives) | StratifiedGroupKFold (k=5, 15 Folds) | SVM (RBF on F0) | 75.43% ± 4.94% | 0.7374 | 0.8462 | `REAL_PUBLIC_DATASET` |
+| Colony Strength (T4) | MSPB (293 insp., 53 Hives) | StratifiedGroupKFold (k=5, 15 Folds) | Deep MLP | 78.47% ± 4.20% | 0.7874 | 0.8739 | `REAL_PUBLIC_DATASET` |
+| Colony Strength (T4) | MSPB (293 insp., 53 Hives) | StratifiedGroupKFold (k=5, 15 Folds) | **Multi-Modal Early Fusion** | **84.84% ± 4.10%** | **0.8605** | **0.9409** | `REAL_PUBLIC_DATASET` |
+| Colony Strength (T4) | MSPB (293 insp., 53 Hives) | StratifiedGroupKFold (k=5, 15 Folds) | Hive-Adaptive Normalization | 77.26% ± 5.03% | 0.7559 | 0.8461 | `REAL_PUBLIC_DATASET` |
 <!-- RESULTS:END -->
 
 ---
@@ -48,10 +48,10 @@ Every empirical claim in this repository is explicitly tagged with its operation
 
 | Subsystem / Claim | Status | Provenance Tag | Primary Evidence File |
 | :--- | :--- | :--- | :--- |
-| **Colony Strength Benchmark (T4)** | Evaluated (15 Folds, 53 Hives) | `REAL_PUBLIC_DATASET` | [`paper_q1/results/main_results.json`](paper_q1/results/main_results.json) |
-| **Statistical Significance (Friedman/t-test)** | Tested ($p = 0.0011$) | `REAL_PUBLIC_DATASET` | [`paper_q1/results/statistical_tests.json`](paper_q1/results/statistical_tests.json) |
-| **Anti-Leakage Label Shuffle Test** | Verified ($48.88\% \pm 3.73\%$) | `REAL_PUBLIC_DATASET` | [`paper_q1/results/label_shuffle_test.json`](paper_q1/results/label_shuffle_test.json) |
-| **INT8 Quantization Parity ($\Delta = +0.32\%$)** | Evaluated (15 Folds) | `NUMERICAL_SIMULATION` | [`paper_q1/results/edge_quantization.json`](paper_q1/results/edge_quantization.json) |
+| **Colony Strength Benchmark (T4)** | Evaluated (15 Folds, 293 insp., 53 Hives) | `REAL_PUBLIC_DATASET` | [`paper_q1/results/main_results.json`](paper_q1/results/main_results.json) |
+| **Statistical Significance (Friedman/t-test)** | Tested ($p = 0.0005$ vs Heuristic) | `REAL_PUBLIC_DATASET` | [`paper_q1/results/statistical_tests.json`](paper_q1/results/statistical_tests.json) |
+| **Anti-Leakage Label Shuffle Test** | Verified ($48.55\% \pm 4.73\%$ in train engine) | `REAL_PUBLIC_DATASET` | [`paper_q1/results/label_shuffle_test.json`](paper_q1/results/label_shuffle_test.json) |
+| **INT8 Quantization Parity ($\Delta = 0.28\%$)** | Evaluated (15 Folds, FP32 75.84% vs INT8 75.56%) | `NUMERICAL_SIMULATION` | [`paper_q1/results/edge_quantization.json`](paper_q1/results/edge_quantization.json) |
 | **DSP output agreement** | Python vs compiled C++ | `HOST_CPP_CMSIS_DSP` | [host report](paper/results/host_parity.json) |
 | **Page CUSUM Anomaly Detection** | Evaluated (14 Queen Events) | `REAL_PUBLIC_DATASET` | [`paper_q1/results/cusum_eval.json`](paper_q1/results/cusum_eval.json) |
 | **LoRa PHY Link Budget (Canopy 0.62 km)** | Analytical (Two-Ray + ITU) | `ANALYTICAL_MODEL` | [`paper_q1/results/analytical_link_budget.json`](paper_q1/results/analytical_link_budget.json) |
