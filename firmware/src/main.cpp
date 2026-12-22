@@ -21,6 +21,7 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include <SPI.h>
+#include <math.h>
 
 // Configuration Headers
 #include "hardware_config.h"
@@ -68,6 +69,7 @@ typedef struct {
     float threshold_h;
     bool  alert_active;
     uint32_t samples_count;
+    uint32_t last_update_ms;
 } CUSUMState;
 
 static CUSUMState g_cusum = {
@@ -76,7 +78,8 @@ static CUSUMState g_cusum = {
     .slack_k = CUSUM_SLACK_K_C,
     .threshold_h = CUSUM_THRESHOLD_H,
     .alert_active = false,
-    .samples_count = 0
+    .samples_count = 0,
+    .last_update_ms = 0
 };
 
 // ----------------------------------------------------------------------------
@@ -114,14 +117,32 @@ float calculateBatterySoC(float vbat_mv, float die_temp_c) {
 // ----------------------------------------------------------------------------
 // 2. RECURSIVE CUSUM FILTER (BROOD TEMPERATURE CHANGE-POINT DETECTOR)
 // ----------------------------------------------------------------------------
+// baseline_mean is a rolling reference, not a fixed/latched constant: it tracks
+// an exponential moving average with a time constant of BEEVIL_CUSUM_BASELINE_HOURS
+// (spec/beevil_spec.yaml), independent of the actual sampling interval. A fixed
+// latched baseline would accumulate normal diurnal thermal cycling into S_k and
+// false-alarm within 24-48h (see LIMITATIONS.md Sec 3.1); the rolling baseline
+// absorbs that slow drift instead. The baseline is frozen while alert_active is
+// true so a genuine cooling event cannot adapt the reference toward itself and
+// erase its own lead time.
 bool updateCUSUM(float brood_temp_c) {
     // Only valid for physiological brood readings (e.g. 25C to 45C)
     if (brood_temp_c < 20.0f || brood_temp_c > 45.0f) {
         return false;
     }
+
+    uint32_t now = millis();
+    if (g_cusum.samples_count > 0 && !g_cusum.alert_active) {
+        float dt_hours = (float)(now - g_cusum.last_update_ms) / 3600000.0f;
+        if (dt_hours > 0.0f) {
+            float alpha = 1.0f - expf(-dt_hours / (float)BEEVIL_CUSUM_BASELINE_HOURS);
+            g_cusum.baseline_mean += alpha * (brood_temp_c - g_cusum.baseline_mean);
+        }
+    }
+    g_cusum.last_update_ms = now;
     g_cusum.samples_count++;
 
-    // Downward drift relative to biological baseline (34.82 C)
+    // Downward drift relative to the rolling biological baseline
     float drift = (g_cusum.baseline_mean - brood_temp_c - g_cusum.slack_k);
     if (drift > 0.0f) {
         g_cusum.S_k += drift;

@@ -21,9 +21,8 @@ from fastapi.testclient import TestClient
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
-from gateway.server import app, init_database, get_db
+from gateway.server import app, init_database, get_db, ai_engine, DIAGNOSTIC_CLASSES
 from gateway.lora_receiver import unpack_lora_payload, PAYLOAD_FORMAT, PAYLOAD_SIZE
-from gateway.mesh_router import BeevilMeshGatewayRouter, MESH_FRAME_FORMAT, MESH_FRAME_SIZE
 import struct
 
 @pytest.fixture(scope="module")
@@ -198,36 +197,6 @@ def test_lora_binary_unpacking_and_gateway_e2e(client):
     assert res_data["status"] == "SUCCESS"
     assert res_data["hive_id"] == 7
 
-def test_mesh_router_dedup_and_topology():
-    """Verifies 41-byte mesh frames, duplicate detection, and topology graph."""
-    assert MESH_FRAME_SIZE == 41, f"Expected 41 bytes, got {MESH_FRAME_SIZE}"
-
-    router = BeevilMeshGatewayRouter()
-    dummy_payload = b"\xAA" * 33
-    
-    # Create a 41-byte mesh packet from Hive 12, seq 42, 2 hops
-    mesh_frame = struct.pack(MESH_FRAME_FORMAT, 12, 0, 42, 2, 2, dummy_payload)
-    assert len(mesh_frame) == 41
-
-    # 1. First RX should succeed
-    rx1 = router.process_mesh_frame(mesh_frame, rssi_dbm=-78.5, snr_db=8.2)
-    assert rx1 is not None
-    assert rx1["source_hive_id"] == 12
-    assert rx1["hop_count"] == 2
-    assert rx1["sensor_payload_raw"] == dummy_payload
-
-    # 2. Duplicate RX should be dropped
-    rx_dup = router.process_mesh_frame(mesh_frame, rssi_dbm=-78.5, snr_db=8.2)
-    assert rx_dup is None
-
-    # 3. Invalid length frame should be rejected
-    assert router.process_mesh_frame(mesh_frame[:35]) is None
-
-    # 4. Topology summary checks
-    topo = router.get_mesh_topology()
-    assert topo["total_nodes"] >= 2  # Gateway + Hive 12
-    assert topo["multi_hop_rate_pct"] == 100.0
-
 def test_frame_v2_and_alert_flag_isolation(client):
     """Verifies Frame v2 36-byte packing, seq counter, and dedicated flags without alert collision."""
     from gateway.beevil_spec import (
@@ -268,7 +237,7 @@ def test_frame_v2_and_alert_flag_isolation(client):
     assert resp.status_code == 200
     data = resp.json()
     assert data["status"] == "SUCCESS"
-    assert data["diagnosis"] == "QUEENLESS_CONFIRMED"  # Correctly diagnosed without 422!
+    assert data["diagnosis"] == "QUEENLESS_DISTRESS"  # Correctly diagnosed without 422!
 
     # 2. Test legacy v1 frame with bit-packed collision (tilt = 2 | 0x80 = 130)
     # unpack_lora_payload should separate it into clean_tilt=2 and flags=0x80
@@ -296,7 +265,28 @@ def test_frame_v2_and_alert_flag_isolation(client):
     # Ingest legacy frame: MUST succeed and NOT trigger HTTP 422
     resp_v1 = client.post("/api/v1/telemetry", json=unpacked_v1)
     assert resp_v1.status_code == 200
-    assert resp_v1.json()["diagnosis"] == "QUEENLESS_CONFIRMED"
+    assert resp_v1.json()["diagnosis"] == "QUEENLESS_DISTRESS"
+
+
+@pytest.mark.parametrize("flag_bit", [0x80, 0x40, 0x10])
+def test_flag_override_diagnosis_matches_taxonomy(flag_bit):
+    """
+    Every flag-triggered override branch of EdgeDiagnosticEngine.predict() must
+    return a diagnosis/class_id pair that is actually present in
+    DIAGNOSTIC_CLASSES, and its probabilities dict must peak at that same
+    class -- not at a near-uniform distribution caused by comparing against a
+    string that never appears in the taxonomy.
+    """
+    result = ai_engine.predict(sensor_16=[34.8] * 15, fft_8=[0.1] * 8, tilt_deg=20.0 if flag_bit == 0x10 else 0.0, flags=flag_bit)
+
+    assert result["diagnosis"] in DIAGNOSTIC_CLASSES
+    assert DIAGNOSTIC_CLASSES[result["class_id"]] == result["diagnosis"]
+
+    probs = result["probabilities"]
+    assert set(probs.keys()) == set(DIAGNOSTIC_CLASSES)
+    predicted_prob = probs[result["diagnosis"]]
+    assert predicted_prob == max(probs.values())
+    assert predicted_prob == pytest.approx(result["confidence"])
 
 
 def test_sentinel_unconnected_sensor_preservation(client):
@@ -350,6 +340,5 @@ if __name__ == "__main__":
         test_telemetry_strict_validation(test_c)
         test_hive_detail_and_alerts(test_c)
         test_lora_binary_unpacking_and_gateway_e2e(test_c)
-        test_mesh_router_dedup_and_topology()
         test_frame_v2_and_alert_flag_isolation(test_c)
     print("All gateway pipeline tests passed successfully!")

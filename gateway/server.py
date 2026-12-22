@@ -243,12 +243,14 @@ class EdgeDiagnosticEngine:
         if flags & 0x80:
             elapsed_ms = (time.perf_counter() - start_t) * 1000.0
             cusum_score = 0.95
+            diagnosis_label = "QUEENLESS_DISTRESS"  # Must match DIAGNOSTIC_CLASSES, not an ad-hoc string
+            class_id = DIAGNOSTIC_CLASSES.index(diagnosis_label)
             return {
-                "diagnosis": "QUEENLESS_CONFIRMED",
-                "class_id": 4,
+                "diagnosis": diagnosis_label,
+                "class_id": class_id,
                 "confidence": cusum_score,
                 "decision_score": cusum_score,
-                "probabilities": {c: (cusum_score if c == "QUEENLESS_CONFIRMED" else round((1.0 - cusum_score) / (len(DIAGNOSTIC_CLASSES) - 1), 4)) for c in DIAGNOSTIC_CLASSES},
+                "probabilities": {c: (cusum_score if c == diagnosis_label else round((1.0 - cusum_score) / (len(DIAGNOSTIC_CLASSES) - 1), 4)) for c in DIAGNOSTIC_CLASSES},
                 "inference_ms": round(elapsed_ms, 2)
             }
 
@@ -256,12 +258,14 @@ class EdgeDiagnosticEngine:
         if flags & 0x40:
             elapsed_ms = (time.perf_counter() - start_t) * 1000.0
             swarm_score = 0.92
+            diagnosis_label = "PRE_SWARM_WARNING"  # Must match DIAGNOSTIC_CLASSES, not an ad-hoc string
+            class_id = DIAGNOSTIC_CLASSES.index(diagnosis_label)
             return {
-                "diagnosis": "PRE_SWARM_HEATING",
-                "class_id": 3,
+                "diagnosis": diagnosis_label,
+                "class_id": class_id,
                 "confidence": swarm_score,
                 "decision_score": swarm_score,
-                "probabilities": {c: (swarm_score if c == "PRE_SWARM_HEATING" else round((1.0 - swarm_score) / (len(DIAGNOSTIC_CLASSES) - 1), 4)) for c in DIAGNOSTIC_CLASSES},
+                "probabilities": {c: (swarm_score if c == diagnosis_label else round((1.0 - swarm_score) / (len(DIAGNOSTIC_CLASSES) - 1), 4)) for c in DIAGNOSTIC_CLASSES},
                 "inference_ms": round(elapsed_ms, 2)
             }
 
@@ -607,6 +611,14 @@ async def ingest_telemetry(payload: TelemetryPayload, background_tasks: Backgrou
         VALUES (?, ?, ?, ?, ?, ?, ?, 0);
         """, (payload.hive_id, now_iso, now_epoch, diagnosis, status, alert_msg, confidence))
         alert_created = True
+
+        # Dispatch the emergency notification (Telegram / local webhook) in the
+        # background so a slow or unreachable network never blocks ingestion.
+        # (If beevil-telegram.service is also deployed as its own polling
+        # daemon on the same host, disable one of the two paths to avoid
+        # duplicate notifications for the same alert row.)
+        from gateway.telegram_notifier import send_telegram_alert
+        background_tasks.add_task(send_telegram_alert, payload.hive_id, diagnosis, status, alert_msg, confidence)
 
     conn.commit()
     conn.close()

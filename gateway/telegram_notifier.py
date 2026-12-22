@@ -69,7 +69,16 @@ def send_telegram_alert(hive_id: int, alert_type: str, severity: str, message: s
     return False
 
 def run_alert_poller():
-    """Polls database every 5 seconds for new alerts."""
+    """
+    Polls database every 5 seconds for new alerts.
+
+    gateway/server.py now also dispatches send_telegram_alert() directly as a
+    background task the instant an alert row is created, so running this
+    poller (e.g. via beevil-telegram.service) alongside a live server.py
+    process will double-send each notification. Only run this poller when
+    server.py's inline dispatch is disabled, or when relaying alerts from a
+    gateway host that has no outbound internet access of its own.
+    """
     logger.info("🤖 Starting Beevil Telegram Alert Daemon...")
     last_processed_id = 0
 
