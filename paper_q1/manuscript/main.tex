@@ -28,19 +28,20 @@
 
 \title{\textbf{Hive-Independent Acoustic--Thermal Colony Monitoring on a LoRa Edge Node: An Anti-Leakage Benchmark}}
 
-\author[inst1]{Atharve Dahima\fnref{fn1}}
+\author[inst1]{Atharve Dahima\corref{cor1}\fnref{fn1}}
+\ead{atharvedahima@gmail.com}
 \author[inst1]{Srajan Mishra\fnref{fn1}}
-\author[inst1]{Vishal Sharma\corref{cor1}}
-\ead{vishal.ece@mnit.ac.in}
+\author[inst2]{Vishal Sharma}
 
 \cortext[cor1]{Corresponding author.}
 \fntext[fn1]{Equal contribution.}
 
-\affiliation[inst1]{organization={Department of Electronics and Communication Engineering, Malaviya National Institute of Technology Jaipur},
-            city={Jaipur},
-            postcode={302017},
-            state={Rajasthan},
+\affiliation[inst1]{organization={School of Applied Sciences, Engineering and Technology (SASET), Rashtriya Raksha University},
+            city={Gandhinagar},
+            state={Gujarat},
             country={India}}
+
+\affiliation[inst2]{organization={Affiliation to be confirmed}}
 
 \begin{abstract}
 Automated electronic monitoring of honeybee (\textit{Apis mellifera}) colonies offers vital early warning against overwinter mortality, queen loss, and environmental stress. While numerous machine learning architectures report classification accuracies exceeding 95\% on acoustic recordings, recent investigations indicate severe performance degradation on unseen hives due to acoustic and phenotypic data leakage. In this work, we present an edge-deployable acoustic--thermal monitoring architecture built around the Nordic nRF52840 Cortex-M4F microcontroller and Semtech SX1262 LoRa transceiver. To prevent data leakage, we introduce a preregistered Stratified Group $k$-Fold evaluation protocol ($k=5$, 3 seeds, 15 outer folds) with complete physical hive isolation. Evaluating across \DataAuditSummaryTotalRecords{} multi-sensor records and \DataAuditSummaryTotalHives{} physical hives from the longitudinal MSPB dataset (Québec, Canada), we demonstrate that legacy rule heuristics collapse to near chance (\MainResultsModelSummariesRepoHeuristicVOneBalancedAccuracyMean{} balanced accuracy). In contrast, our firmware-faithful 8-band acoustic representation (F0) achieves \MainResultsModelSummariesFZeroMlpBalancedAccuracyMean{} balanced accuracy with a lightweight multi-layer perceptron (MLP), matching computationally heavy MFCC-SVM baselines (\MainResultsModelSummariesLiteratureMfccSvmBalancedAccuracyMean{}) and depthwise-separable convolutional networks (\MainResultsModelSummariesNeuralDsCnnBalancedAccuracyMean{}). Early fusion with environmental telemetry reaches \MainResultsModelSummariesMultiModalFusionEarlyBalancedAccuracyMean{} balanced accuracy (AUROC \MainResultsModelSummariesMultiModalFusionEarlyRocAucMean{}), confirmed statistically superior by Nadeau--Bengio resampled paired $t$-tests ($p = 0.0011$). Post-training symmetric INT8 quantization incurs negligible loss (balanced accuracy delta of \EdgeQuantizationAccuracyParityDelta{}), requiring only \EdgeQuantizationMemoryFootprintTotalFlashBytes{}~Bytes of Flash and \EdgeQuantizationMemoryFootprintRamScratchpadBytes{}~Bytes of RAM. Telemetry is transmitted via a 36-byte Frame~v2 protocol with a computed airtime of \AnalyticalLinkBudgetSfSevenModeAirtimeMs{}~ms at SF7. Page CUSUM change-point detection on 24-hour residuals yields an in-control average run length of \CusumEvalPerformanceRecommendedArlZeroDays{}~days and mean detection latency of \CusumEvalPerformanceMeanDetectionLatencyHours{}~hours across 14 queen distress events. All reproduction pipelines are open-sourced under an MIT licence.

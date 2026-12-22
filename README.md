@@ -1,7 +1,8 @@
 # Beevil Knievel: Precision Apiculture Cyber-Physical Monitoring & Multi-Dataset Benchmark
 
-**Atharve Dahima**, **Srajan Mishra**, and **Dr. Vishal Sharma**  
-*Department of Electronics and Communication Engineering, Malaviya National Institute of Technology Jaipur, Rajasthan, India*  
+**Atharve Dahima**, **Srajan Mishra**, and **Vishal Sharma**  
+*Atharve Dahima and Srajan Mishra: School of Applied Sciences, Engineering and Technology (SASET), Rashtriya Raksha University, Gandhinagar, Gujarat, India*  
+*Vishal Sharma: affiliation to be confirmed*  
 
 [![CI](https://github.com/atharveeee-netizen/beevil-knievel/actions/workflows/ci.yml/badge.svg)](https://github.com/atharveeee-netizen/beevil-knievel/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -246,5 +247,5 @@ Machine-readable citation metadata is provided in [`CITATION.cff`](CITATION.cff)
 ## 13. Contact
 
 For technical queries regarding this repository, please contact the authors:  
-**Dr. Vishal Sharma** (`vishal.ece@mnit.ac.in`)  
-Department of Electronics and Communication Engineering, Malaviya National Institute of Technology Jaipur, Rajasthan, India.
+**Atharve Dahima** and **Srajan Mishra**  
+School of Applied Sciences, Engineering and Technology (SASET), Rashtriya Raksha University, Gandhinagar, Gujarat, India.

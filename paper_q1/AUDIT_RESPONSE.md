@@ -62,7 +62,7 @@ In strict accordance with Section 0 of the audit instructions:
 | **M5** | Table 2 tagged as `[REAL_BENCH_MEASUREMENT]`. | Re-tagged as `[NUMERICAL_SIMULATION / ANALYTICAL_MODEL]`, noting that hardware execution timing is scheduled under task H-HIL. |
 | **M6** | MSPB cited incorrectly as Nolasco audio. | Cited authoritative data descriptor: Zhu, Abdollahi, Maucourt et al., *Scientific Data* 11, 888 (2024), DOI: 10.1038/s41597-024-03695-1. |
 | **M7** | Abstract claimed "measured airtime". | Stated "computed airtime of 77.06 ms at SF7 (Semtech AN1200.13)". |
-| **M8** | Author block. | Retained confirmed authors: Atharve Dahima, Srajan Mishra, Vishal Sharma (MNIT Jaipur). |
+| **M8** | Author block. | Retained confirmed authors: Atharve Dahima, Srajan Mishra (SASET, Rashtriya Raksha University); Vishal Sharma retained, affiliation pending confirmation. |
 | **M9** | Figure 5 energy discussion claimed measured current. | Labeled entire figure and section as "Analytical Energy Budget (from component datasheets and firmware cycle estimates)", stating PPK2 testing is scheduled under task H-PWR. |
 | **M10**| Contributions claimed bench measurements. | Rewrote contributions C1–C5 to clearly distinguish what is delivered in this manuscript from what is scheduled as physical bench tests. |
 
