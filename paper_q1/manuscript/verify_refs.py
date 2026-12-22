@@ -8,6 +8,7 @@ Generates paper_q1/manuscript/refs_verification.csv.
 from __future__ import annotations
 
 import csv
+import datetime
 import json
 import re
 import sys
@@ -205,7 +206,7 @@ def verify_all_references(bib_path: Path, csv_out: Path) -> Tuple[int, int]:
             "venue_or_journal": retrieved_venue if retrieved_venue else entry.get("journal", ""),
             "year": retrieved_year if retrieved_year else entry.get("year", ""),
             "verified": is_verified,
-            "date_checked": "2026-10-23",
+            "date_checked": datetime.date.today().isoformat(),
             "claim_supported": claim_support
         })
 
@@ -222,6 +223,9 @@ def verify_all_references(bib_path: Path, csv_out: Path) -> Tuple[int, int]:
 
 
 if __name__ == "__main__":
-    bib = REPO_ROOT / "paper_q1" / "manuscript" / "references.bib"
-    csv_file = REPO_ROOT / "paper_q1" / "manuscript" / "refs_verification.csv"
+    # Optional first arg selects which paper_q1 subdirectory to verify
+    # (e.g. "manuscript_leakage"); defaults to "manuscript".
+    target_dir = sys.argv[1] if len(sys.argv) > 1 else "manuscript"
+    bib = REPO_ROOT / "paper_q1" / target_dir / "references.bib"
+    csv_file = REPO_ROOT / "paper_q1" / target_dir / "refs_verification.csv"
     verify_all_references(bib, csv_file)
