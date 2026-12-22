@@ -216,9 +216,12 @@ def test_feature_parity(results_dir: Path) -> int:
         # Parity check: pure tone must place >= 85% energy in targeted band
         passed = (dom_band == vec["expected_band"]) and (dom_energy >= 0.85)
 
-        # Simulation of 32-bit float hardware vs double precision drift
-        hardware_sim_energy = float(np.float32(dom_energy))
-        rel_err = abs(hardware_sim_energy - dom_energy) / (dom_energy + 1e-12)
+        # NOTE: this is a float32-vs-float64 rounding check on the single value
+        # this same Python pipeline computed -- not a comparison against actual
+        # CMSIS-DSP/hardware output. There is no real hardware parity check
+        # here; see "hardware_hil_status": "PENDING_HARDWARE_BENCH" below.
+        float32_rounded_energy = float(np.float32(dom_energy))
+        rel_err = abs(float32_rounded_energy - dom_energy) / (dom_energy + 1e-12)
         max_observed_rel_err = max(max_observed_rel_err, rel_err)
 
         results.append({
