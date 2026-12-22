@@ -1,8 +1,10 @@
 name: Deploy to GitHub Pages
 
+# GitHub Pages is not available for private repositories on the free plan,
+# so this no longer runs automatically on push (it was failing on every
+# commit once the repo went private). Trigger it manually from the Actions
+# tab if the repo is public again and you want to redeploy.
 on:
-  push:
-    branches: ["main"]
   workflow_dispatch:
 
 permissions:
