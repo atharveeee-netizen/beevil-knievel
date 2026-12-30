@@ -151,17 +151,18 @@ class TestBioacousticBandDiscrimination:
 class TestRealWorldDownloadedRecordings:
     """Evaluates the 6 downloaded researcher audio files across local testbeds and repository datasets."""
 
-    SEARCH_DIRS = [
-        os.path.join(REPO_ROOT, "TinyML Model", "datasets", "external_ood_test_audio"),
-        r"C:\Users\25beevdt047\Downloads"
-    ]
+    SEARCH_DIRS = [os.environ.get("BEE_AUDIO_DIR") or
+                   os.path.join(REPO_ROOT, "TinyML Model", "datasets", "external_ood_test_audio")]
 
     @classmethod
     def _find_audio(cls, fname):
         for d in cls.SEARCH_DIRS:
             p = os.path.join(d, fname)
-            if os.path.exists(p):
+            if os.path.isfile(p):
                 return p
+            numbered = os.path.join(d, fname[:-4] + " (1).wav")
+            if os.path.isfile(numbered):
+                return numbered
         return None
 
     def test_real_bee_buzzin_24bit_stereo(self):
@@ -209,6 +210,15 @@ class TestRealWorldDownloadedRecordings:
         # Must return valid non-negative feature dict even under non-standard format
         assert isinstance(feats, dict)
         assert all(v >= 0.0 for v in feats.values())
+        # A compressed original exercises the legacy graceful fallback.
+        # A decoded PCM copy must contain signal, never a successful zero fallback.
+        try:
+            with wave.open(path, "rb") as f:
+                pcm = f.getcomptype() == "NONE"
+        except wave.Error:
+            pcm = False
+        if pcm:
+            assert sum(feats.values()) > 0
 
     def test_real_kvgarlic_96khz_high_res(self):
         path = self._find_audio("kvgarlic__bee.wav")

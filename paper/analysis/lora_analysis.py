@@ -1,4 +1,4 @@
-"""LoRa PHY analysis for the 33-byte Beevil payload: airtime, ALOHA scaling and link budget."""
+"""LoRa PHY analysis for the 36-byte Beevil payload: airtime, ALOHA scaling and link budget."""
 import sys, json, math
 import numpy as np
 import matplotlib; matplotlib.use("Agg")
@@ -12,7 +12,7 @@ def toa(PL, SF, BW=125e3, CR=1, npre=8, IH=0, CRC=1):
     n = 8 + max(math.ceil((8 * PL - 4 * SF + 28 + 16 * CRC - 20 * IH) / (4 * (SF - 2 * DE))) * (CR + 4), 0)
     return (npre + 4.25) * Ts + n * Ts, n
 
-PL = 33
+PL = 36
 SFS = [7, 8, 9, 10, 11, 12]
 NF, BWdB = 6.0, 10 * math.log10(125e3)
 SNRlim = {7: -7.5, 8: -10, 9: -12.5, 10: -15, 11: -17.5, 12: -20}
@@ -89,9 +89,9 @@ pls = np.arange(1, 65)
 cols = plt.cm.viridis(np.linspace(0, .85, len(SFS)))
 for sf, c in zip(SFS, cols):
     ax[0].semilogy(pls, [toa(p, sf)[0] * 1e3 for p in pls], color=c, lw=1, label=f"SF{sf}")
-    ax[0].plot(33, toa(33, sf)[0] * 1e3, "o", ms=2.5, color=c)
-ax[0].axvline(33, color="k", ls=":", lw=.7)
-ax[0].text(34.5, 16, "33-B payload", fontsize=6)
+    ax[0].plot(PL, toa(PL, sf)[0] * 1e3, "o", ms=2.5, color=c)
+ax[0].axvline(PL, color="k", ls=":", lw=.7)
+ax[0].text(37.5, 16, "36-B payload", fontsize=6)
 ax[0].set_xlabel("PHY payload [bytes]"); ax[0].set_ylabel("Time on air [ms]")
 ax[0].set_ylim(12, 9000)
 ax[0].legend(fontsize=5.8, ncol=3, frameon=False, loc="upper left", columnspacing=0.8, handlelength=1.2)

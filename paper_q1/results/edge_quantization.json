@@ -9,9 +9,9 @@
     "date": "2026-10-23"
   },
   "accuracy": {
-    "fp32_balanced_accuracy": 0.7123,
-    "int8_balanced_accuracy": 0.7155,
-    "parity_delta": 0.0032
+    "fp32_balanced_accuracy": 0.7584,
+    "int8_balanced_accuracy": 0.7556,
+    "parity_delta": 0.0028
   },
   "memory_footprint": {
     "weight_bytes": 392,

@@ -34,6 +34,8 @@
 // CANONICAL 36-BYTE BINARY TELEMETRY PACKET (FRAME V2)
 // ----------------------------------------------------------------------------
 #include "beevil_spec_gen.h"
+#include "../lib/bee_dsp/frame_crc.h"
+static_assert(sizeof(BeevilPayloadV2) == 36, "v2 wire layout changed");
 
 // Canonical 36-byte v2 payload (typedef for node firmware)
 typedef BeevilPayloadV2 BeevilLoRaPayload;
@@ -62,25 +64,10 @@ static bool g_output_csv = false;
 // ----------------------------------------------------------------------------
 // CUSUM THERMAL FILTER STATE
 // ----------------------------------------------------------------------------
-typedef struct {
-    float S_k;
-    float baseline_mean;
-    float slack_k;
-    float threshold_h;
-    bool  alert_active;
-    uint32_t samples_count;
-    uint32_t last_update_ms;
-} CUSUMState;
-
-static CUSUMState g_cusum = {
-    .S_k = 0.0f,
-    .baseline_mean = CUSUM_BASELINE_MEAN_C,
-    .slack_k = CUSUM_SLACK_K_C,
-    .threshold_h = CUSUM_THRESHOLD_H,
-    .alert_active = false,
-    .samples_count = 0,
-    .last_update_ms = 0
-};
+#include "../lib/bee_dsp/cusum.h"
+static bee::EmaCusum g_cusum(CUSUM_BASELINE_MEAN_C, CUSUM_SLACK_K_C, CUSUM_THRESHOLD_H,
+                             (float)BEEVIL_CUSUM_BASELINE_HOURS);
+static uint32_t g_cusum_last_ms = 0;
 
 // ----------------------------------------------------------------------------
 // BLACKBOX RING BUFFER
@@ -126,32 +113,11 @@ float calculateBatterySoC(float vbat_mv, float die_temp_c) {
 // true so a genuine cooling event cannot adapt the reference toward itself and
 // erase its own lead time.
 bool updateCUSUM(float brood_temp_c) {
-    // Only valid for physiological brood readings (e.g. 25C to 45C)
-    if (brood_temp_c < 20.0f || brood_temp_c > 45.0f) {
-        return false;
-    }
-
-    uint32_t now = millis();
-    if (g_cusum.samples_count > 0 && !g_cusum.alert_active) {
-        float dt_hours = (float)(now - g_cusum.last_update_ms) / 3600000.0f;
-        if (dt_hours > 0.0f) {
-            float alpha = 1.0f - expf(-dt_hours / (float)BEEVIL_CUSUM_BASELINE_HOURS);
-            g_cusum.baseline_mean += alpha * (brood_temp_c - g_cusum.baseline_mean);
-        }
-    }
-    g_cusum.last_update_ms = now;
-    g_cusum.samples_count++;
-
-    // Downward drift relative to the rolling biological baseline
-    float drift = (g_cusum.baseline_mean - brood_temp_c - g_cusum.slack_k);
-    if (drift > 0.0f) {
-        g_cusum.S_k += drift;
-    } else {
-        // Reset/decay accumulator when brood temperature is in-control
-        g_cusum.S_k = max(0.0f, g_cusum.S_k + drift * 0.5f);
-    }
-    g_cusum.alert_active = (g_cusum.S_k >= g_cusum.threshold_h);
-    return g_cusum.alert_active;
+    const uint32_t now = millis();
+    const float dt_hours = (float)(now - g_cusum_last_ms) / 3600000.0f;
+    if (!bee::EmaCusum::valid(brood_temp_c)) return false;
+    g_cusum_last_ms = now;
+    return g_cusum.update(brood_temp_c, dt_hours);
 }
 
 // ----------------------------------------------------------------------------
@@ -359,7 +325,9 @@ void dispatchTelemetry() {
     g_telemetry.co2_ppm           = 0xFFFF;
     g_telemetry.weight_kg_x100    = 0xFFFF;
     g_telemetry.lux               = 0xFFFF;
-    g_telemetry.tilt_deg          = g_sensors.has_lis3dh ? 0 : 0xFF; // Physical tilt only: 0 to 90 deg
+    // The LIS3DH is detected but never read, so no tilt value exists yet. Send the sentinel rather than a
+    // constant 0 degrees: that would claim "level" and hide a knocked-over or stolen hive.
+    g_telemetry.tilt_deg          = 0xFF;
 
     // Acoustic FFT Bands: Zero if mic unpopulated
     memset(g_telemetry.fft_energy_bands, 0, 8);
@@ -386,17 +354,17 @@ void dispatchTelemetry() {
         Serial.print(F(",\"cusum_drift\":"));
         Serial.print(g_cusum.S_k, 3);
         Serial.print(F(",\"tmp117_c\":"));
-        if (g_sensors.has_tmp117) Serial.print(g_telemetry.brood_core_temp_c_x100 / 100.0f, 2); else Serial.print(F("null"));
+        if (g_telemetry.brood_core_temp_c_x100 != -9999) Serial.print(g_telemetry.brood_core_temp_c_x100 / 100.0f, 2); else Serial.print(F("null"));
         Serial.print(F(",\"co2_ppm\":"));
-        if (g_sensors.has_scd41) Serial.print(g_telemetry.co2_ppm); else Serial.print(F("null"));
+        if (g_telemetry.co2_ppm != 0xFFFF) Serial.print(g_telemetry.co2_ppm); else Serial.print(F("null"));
         Serial.print(F(",\"humidity_pct\":"));
-        if (g_sensors.has_bme688) Serial.print(g_telemetry.humidity_pct_x100 / 100.0f, 2); else Serial.print(F("null"));
+        if (g_telemetry.humidity_pct_x100 != 0xFFFF) Serial.print(g_telemetry.humidity_pct_x100 / 100.0f, 2); else Serial.print(F("null"));
         Serial.print(F(",\"voc_kohm\":"));
-        if (g_sensors.has_bme688) Serial.print(g_telemetry.voc_gas_kohm_x10 / 10.0f, 1); else Serial.print(F("null"));
+        if (g_telemetry.voc_gas_kohm_x10 != 0xFFFF) Serial.print(g_telemetry.voc_gas_kohm_x10 / 10.0f, 1); else Serial.print(F("null"));
         Serial.print(F(",\"weight_kg\":"));
-        if (g_sensors.has_hx711) Serial.print(g_telemetry.weight_kg_x100 / 100.0f, 2); else Serial.print(F("null"));
+        if (g_telemetry.weight_kg_x100 != 0xFFFF) Serial.print(g_telemetry.weight_kg_x100 / 100.0f, 2); else Serial.print(F("null"));
         Serial.print(F(",\"lux\":"));
-        if (g_sensors.has_veml7700) Serial.print(g_telemetry.lux); else Serial.print(F("null"));
+        if (g_telemetry.lux != 0xFFFF) Serial.print(g_telemetry.lux); else Serial.print(F("null"));
         Serial.print(F(",\"presence_mask\":"));
         Serial.print(g_sensors.presence_mask);
         Serial.print(F(",\"status\":\"BENCH_PROTOTYPE\""));
@@ -452,13 +420,24 @@ void handleCommands() {
             }
         } else if (cmd == "TELEMETRY") {
             dispatchTelemetry();
+        } else if (cmd == "FRAMEHEX") {
+            // Snapshot only. Do not advance the sequence or tick CUSUM.
+            if (!g_packet_counter) {
+                Serial.println(F("NO_SAMPLE"));
+            } else {
+                const uint8_t* bytes = reinterpret_cast<const uint8_t*>(&g_telemetry);
+                Serial.print(F("V2CRC "));
+                for (size_t i = 0; i < sizeof(g_telemetry); ++i)
+                    Serial.printf("%02X", unsigned(bytes[i]));
+                Serial.printf("%04X\n", unsigned(bee::crc16(bytes, sizeof(g_telemetry))));
+            }
         } else if (cmd == "CSV") {
             g_output_csv = !g_output_csv;
             Serial.printf("[MODE] Output format toggled to %s\n", g_output_csv ? "CSV" : "JSON_LINES");
         } else if (cmd.startsWith("TEST_INJECT")) {
             Serial.println(F("[MANUAL_TEST] Manual test injection recorded. Source tagged: MANUAL_TEST"));
         } else if (cmd == "HELP") {
-            Serial.println(F("Available Commands: PING, BOOT, SCAN, TEMP, VBAT, SOC, CUSUM, BLACKBOX, TELEMETRY, CSV, HELP"));
+            Serial.println(F("Available Commands: PING, BOOT, SCAN, TEMP, VBAT, SOC, CUSUM, BLACKBOX, TELEMETRY, FRAMEHEX, CSV, HELP"));
         } else {
             Serial.printf("Unknown command: '%s'. Type 'HELP' for command list.\n", cmd.c_str());
         }

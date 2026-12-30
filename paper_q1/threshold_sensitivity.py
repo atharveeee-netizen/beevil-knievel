@@ -78,6 +78,7 @@ def main() -> int:
     frames = df["total_frames"].to_numpy(float)
 
     results: Dict[str, dict] = {}
+    climate_results: Dict[str, dict] = {}
     for t in THRESHOLDS:
         label = (frames >= t).astype(int)
         work = df.copy()
@@ -104,6 +105,20 @@ def main() -> int:
                   + "  ".join(f"{m[:6]} {p0[m]['macro_f1'] - p2[m]['macro_f1']:+.4f}"
                               for m in p0), flush=True)
 
+        p0_e = run(work, ENVIRONMENT, grouped=False)
+        p2_e = run(work, ENVIRONMENT, grouped=True)
+        for model in p0_e:
+            key = f"{t:.0f}|env|{model}"
+            climate_results[key] = {
+                "threshold": t,
+                "transform": "env",
+                "model": model,
+                "p0": p0_e[model],
+                "p2": p2_e[model],
+                "gap": p0_e[model]["macro_f1"] - p2_e[model]["macro_f1"],
+                "n_pos": pos,
+            }
+
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps({
         "metadata": {
@@ -116,6 +131,7 @@ def main() -> int:
             "n_hives": int(df.hive_id.nunique()),
         },
         "results": results,
+        "climate_only_results": climate_results,
     }, indent=2), encoding="utf-8")
     print(f"\nwritten to {OUT}", flush=True)
 

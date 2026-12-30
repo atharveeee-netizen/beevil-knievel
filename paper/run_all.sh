@@ -13,6 +13,8 @@ echo "[1/9] Repository test suite"
 python -m pytest tests/ -q
 
 echo "[2/9] Radio analysis (airtime, ALOHA, link budget)"
+python paper/analysis/aloha_sim.py
+python scripts/auth_budget.py
 python paper/analysis/lora_analysis.py "$OUT" > /dev/null
 
 echo "[3/9] Node energy budget"

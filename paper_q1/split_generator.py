@@ -116,7 +116,7 @@ def generate_t2_splits(zenodo_dir: Path, splits_dir: Path) -> Dict[str, Any]:
 
     out_file = splits_dir / "t2_bee_vs_nobee_splits.json"
     content = json.dumps(t2_manifest, indent=2)
-    out_file.write_text(content, encoding="utf-8")
+    out_file.write_text(content, encoding="utf-8", newline="\n")
     sha256 = compute_sha256_str(content)
     print(f"  [OK] Frozen T2 splits -> {out_file.name} (SHA256: {sha256[:16]}...)")
     return {"file": out_file, "sha256": sha256}
@@ -186,7 +186,7 @@ def generate_t4_splits(data_dir: Path, splits_dir: Path) -> Dict[str, Any]:
 
     out_file = splits_dir / "t4_mspb_splits.json"
     content = json.dumps(t4_manifest, indent=2)
-    out_file.write_text(content, encoding="utf-8")
+    out_file.write_text(content, encoding="utf-8", newline="\n")
     sha256 = compute_sha256_str(content)
     print(f"  [OK] Frozen T4 splits -> {out_file.name} (SHA256: {sha256[:16]}...)")
     return {"file": out_file, "sha256": sha256}
@@ -212,7 +212,7 @@ def freeze_splits(splits_dir: Path) -> int:
         "status": "FROZEN_BEFORE_TRAINING",
         "protocol": "P-A (Hive-Independent)"
     }
-    seed0_file.write_text(json.dumps(seed0_data, indent=2), encoding="utf-8")
+    seed0_file.write_text(json.dumps(seed0_data, indent=2), encoding="utf-8", newline="\n")
     seed0_sha = compute_sha256_str(seed0_file.read_text(encoding="utf-8"))
 
     # Write SPLIT_HASHES.md ledger
@@ -230,7 +230,7 @@ These cross-validation splits were generated and cryptographically frozen **stri
 **Verification Guarantee:** Zero hive overlap exists between training and test sets in any outer fold. No test fold data was accessed for hyperparameter tuning, feature selection, or early stopping.
 """
     hashes_file = splits_dir / "SPLIT_HASHES.md"
-    hashes_file.write_text(hashes_md, encoding="utf-8")
+    hashes_file.write_text(hashes_md, encoding="utf-8", newline="\n")
     print(f"  [OK] Written split hash ledger -> {hashes_file.name}")
     print("[paper_q1] All benchmark splits successfully generated and frozen.")
     return 0

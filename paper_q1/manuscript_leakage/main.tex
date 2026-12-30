@@ -25,10 +25,10 @@ Explaining Generalisation Gaps in Acoustic Honeybee Colony Classification}}
 \author[inst1]{Atharve Dahima\fnref{fn1}}
 \author[inst1]{Srajan Mishra\fnref{fn1}}
 
-\affiliation[inst1]{organization={Independent},
+\affiliation[inst1]{organization={Independent [Affiliation and author list to be confirmed prior to submission]},
             country={India}}
 
-\fntext[fn1]{Corresponding author.}
+\fntext[fn1]{Corresponding author [email to be confirmed prior to submission].}
 
 \begin{abstract}
 Acoustic classifiers for honeybee colony state are frequently reported with
@@ -37,23 +37,37 @@ Two explanations compete: split leakage, where near-duplicate rows cross the
 train-test boundary, and feature encoding, where microphone gain acts as a hive
 fingerprint.
 
-We test both on the MSPB dataset.
+We test both on the MSPB dataset after excluding \LeakExcludedUnmeasuredN{}
+inspections lacking numeric frame counts, leaving \LeakNRows{} measured
+inspections across \LeakNHives{} hives.
 A reproduction of the published protocol uses \LeakReproNRows{} telemetry rows
 from \LeakReproNWindows{} inspection windows.
 A random row split reaches \LeakReproBestAAccuracy{} percent accuracy.
 Removing duplicate rows, grouping the split by hive, or aggregating to the
 inspection level each removes most of that gain.
 
-We then cross four split rules with three feature transforms at inspection
+We then cross four split rules with three acoustic/fusion transforms at inspection
 granularity, holding data, label, models and metric fixed.
-The most permissive split scores \LeakBandsPzeroHistGradientBoostingMacroFone{}
-macro F1, and the strict hive holdout scores
-\LeakBandsPtwoHistGradientBoostingMacroFone{}.
-The pre-registered inflation claim is falsified
-($p = \LeakPairsWilcoxonP{}$ over \LeakPairsN{} model-transform pairs).
-Absolute decibel features do not leak either.
-The only large effect is indoor environment, worth \LeakEnvGainMinPts{} to
-\LeakEnvGainMaxPts{} macro-F1 points, and it transfers to an unseen apiary.
+For the pre-registered headline model (\LeakHeadlineModel{}), the most permissive
+random-row split scores \LeakHeadlineBandsPzeroMacroFone{} macro F1 on
+gain-invariant bands, and the strict hive holdout scores
+\LeakHeadlineBandsPtwoMacroFone{}.
+Over \LeakPairsN{} model-transform pairs the mean P0 to P2 gap is
+\LeakPairsMeanGap{} ($p = \LeakPairsWilcoxonP{}$); no gain-invariant or
+environment-fused model reaches the pre-registered inflation threshold.
+Gain-retaining absolute bins show inflation only for histogram gradient
+boosting (\LeakRawTotalGapHistGradientBoosting{}).
+Adding indoor climate to acoustic bands raises macro F1 by
+\LeakEnvGainMinPts{} to \LeakEnvGainMaxPts{} points at P2 and transfers to an
+unseen apiary.
+Crucially, evaluating the \LeakClimateNFeatures{} indoor climate features alone
+matches or outperforms acoustic fusion across unseen hives
+(\LeakClimatePtwoMinMacroFone{}--\LeakClimatePtwoMaxMacroFone{}, peaking at
+\LeakClimateBestPtwoMacroFone{}), unseen apiaries
+(\LeakClimatePthreeMinMacroFone{}--\LeakClimatePthreeMaxMacroFone{}), and
+temporal holdout (up to \LeakClimatePoneMaxMacroFone{} vs a
+\LeakFusionOverClimatePoneMinPts{} to \LeakFusionOverClimatePoneMaxPts{} point
+loss when acoustics are added).
 
 Three of the eight canonical acoustic bands receive no data, because the sensor
 covers \SI{122}{} to \SI{580}{\hertz}.
@@ -63,7 +77,8 @@ A random forest gains \LeakRowsGapRandomForestPts{} macro-F1 points from a split
 that it loses under hive holdout, and logistic regression gains
 \LeakRowsGapLogisticRegressionPts{}.
 Aggregating before splitting removes the leak and raises the honest score.
-Report the unit of analysis with the score.
+Report the unit of analysis with the score, and benchmark multimodal audio against
+climate alone.
 \end{abstract}
 
 \begin{keyword}
@@ -168,7 +183,8 @@ Indoor environmental sensing has been used for colony monitoring
 \cite{deluca2025tinyml}.
 In-hive thermal patterns have been used to detect colony events
 \cite{kridi2016}.
-Vibrational analysis has been used for long-term health assessment
+Vibrational monitoring of hive walls has been used to characterise swarming
+progressions and forecast swarming events weeks in advance
 \cite{bencsik2011swarming,ramsey2020}.
 We are not aware of a study in this domain that varies the split rule and the
 feature transform independently.
@@ -198,7 +214,7 @@ Each row carries 16 acoustic bins spanning \SI{122.07}{\hertz} to
 Values are already logarithmic, in decibels, and many are negative.
 No additional logarithm is valid.
 
-\subsection{Phenotypic label}
+\subsection{Phenotypic label and missing-data policy}
 
 Colony strength is measured in six inspection rounds between 9 June and
 21 August 2020.
@@ -206,6 +222,15 @@ Each inspection records the number of frames covered by bees across all
 chambers.
 We follow the dataset authors and label a colony \emph{strong} when the total
 frame count is at least 20.0.
+In the source workbook, blank cells and period placeholders (``.'') mark
+inspections in which frame counts were not recorded.
+Our primary analysis enforces an explicit exclusion policy, retaining only
+inspections with at least one numeric chamber count (\LeakNInspectionsSource{}
+candidate inspections); the unmeasured rows never enter as zero frames.
+For sensitivity comparison against an earlier pipeline snapshot
+(\LeakHistNRows{} rows), where \LeakExcludedUnmeasuredN{} unmeasured rows
+with valid telemetry were coerced to 0.0 frames (\emph{weak}), we report both
+policies transparently.
 
 The raw telemetry covers \LeakRawTags{} sensor tags.
 Only \LeakNHives{} hives carry a colony-strength label.
@@ -305,8 +330,16 @@ It yields 32 features.
 \item[Relative bands with environment.] The 16 band features plus six indoor
 measurements: temperature mean, standard deviation, minimum and maximum, and
 humidity mean and standard deviation.
-This transform tests whether colony-internal environment adds information that
-survives a change of apiary.
+This transform tests whether adding indoor climate improves colony-strength
+generalisation across apiaries.
+
+\item[Climate only (ablation comparator).] The \LeakClimateNFeatures{} indoor
+temperature and humidity summary features alone, without any acoustic band
+features.
+Evaluating climate alone across all four rungs and five classifiers, paired
+with a \LeakNBootstrap{}-resample hive-cluster bootstrap of
+\texttt{bands\_env} minus \texttt{climate\_only}, isolates whether acoustic
+features contribute predictive signal beyond brood-nest microclimate.
 \end{description}
 
 \subsection{Models}
@@ -383,35 +416,39 @@ not scale to this row count.
 \subsection{The split rule does not change the score}
 
 Table~\ref{tab:ladder} reports macro F1 for the model that scored best at P2,
-selected before P3 was inspected.
+selected before P3 was inspected (\LeakHeadlineModel{} under the cleaned
+\LeakNRows{}-inspection dataset).
 
 The random row split, which places the same hive in training and test, scores
-\LeakBandsPzeroHistGradientBoostingMacroFone{}.
-The unseen-hive split scores \LeakBandsPtwoHistGradientBoostingMacroFone{}.
-The difference is \LeakBandsTotalGapHistGradientBoosting{}, and the confidence
+\LeakHeadlineBandsPzeroMacroFone{} on relative bands.
+The unseen-hive split scores \LeakHeadlineBandsPtwoMacroFone{}.
+The difference is \LeakHeadlineBandsTotalGap{}, and the confidence
 intervals overlap almost completely.
 
-The pattern holds for every model and every transform.
+The pattern holds across nearly every model and transform.
 Across \LeakPairsN{} model-transform pairs the mean P0 to P2 gap is
 \LeakPairsMeanGap{} and the standard deviation is \LeakPairsSdGap{}.
-The largest absolute gap is \LeakPairsAbsMax{}, which is smaller than the
-narrowest bootstrap interval for any rung in Figure~\ref{fig:rungs}
-(\LeakPairsMinCiWidth{}).
+The largest absolute gap is \LeakPairsAbsMax{} (for histogram gradient boosting
+on gain-retaining absolute bins), which is smaller than the narrowest bootstrap
+interval for any rung in Figure~\ref{fig:rungs} (\LeakPairsMinCiWidth{}).
 \LeakPairsNegative{} of the \LeakPairsN{} gaps are negative, so the direction is
 not uniform.
 A two-sided Wilcoxon signed-rank test gives $p = \LeakPairsWilcoxonP{}$, which
 does not reject a median gap of zero at the five percent level.
 
 The pre-registered rule required a gap of twice the bootstrap standard error.
-The observed mean gap is \LeakPairsMeanGap{}, a small fraction of that
-threshold.
-Hive leakage does not inflate the score when the unit of analysis is an
-inspection.
+None of the five models on gain-invariant bands and none on bands plus
+environment meet that criterion; only histogram gradient boosting on raw
+absolute bins reaches it (\LeakRawPzeroHistGradientBoostingMacroFone{} at P0
+versus \LeakRawPtwoHistGradientBoostingMacroFone{} at P2).
+Hive leakage does not systematically inflate the score when the unit of
+analysis is an inspection.
 
 \begin{table}[t]
 \centering
 \caption{Macro F1 by split rung and feature transform, for the headline model
-(\LeakHeadlineModel{}).
+(\LeakHeadlineModel{}), alongside the six-feature climate-only comparator on the
+same model.
 The P0 rung leaks hives and the P2 rung does not.
 Bootstrap intervals for each rung appear in Figure~\ref{fig:rungs}.}
 \label{tab:ladder}
@@ -420,20 +457,25 @@ Bootstrap intervals for each rung appear in Figure~\ref{fig:rungs}.}
 Transform & P0 random & P1 temporal & P2 unseen hive & P3 unseen apiary \\
 \midrule
 Relative bands &
-\LeakBandsPzeroHistGradientBoostingMacroFone{} &
-\LeakBandsPoneHistGradientBoostingMacroFone{} &
-\LeakBandsPtwoHistGradientBoostingMacroFone{} &
-\LeakBandsPthreeHistGradientBoostingMacroFone{} \\
+\LeakHeadlineBandsPzeroMacroFone{} &
+\LeakHeadlineBandsPoneMacroFone{} &
+\LeakHeadlineBandsPtwoMacroFone{} &
+\LeakHeadlineBandsPthreeMacroFone{} \\
 Absolute bins &
-\LeakRawPzeroHistGradientBoostingMacroFone{} &
-\LeakRawPoneHistGradientBoostingMacroFone{} &
-\LeakRawPtwoHistGradientBoostingMacroFone{} &
-\LeakRawPthreeHistGradientBoostingMacroFone{} \\
+\LeakHeadlineRawPzeroMacroFone{} &
+\LeakHeadlineRawPoneMacroFone{} &
+\LeakHeadlineRawPtwoMacroFone{} &
+\LeakHeadlineRawPthreeMacroFone{} \\
 Bands + environment &
-\LeakBandsEnvPzeroHistGradientBoostingMacroFone{} &
-\LeakBandsEnvPoneHistGradientBoostingMacroFone{} &
-\LeakBandsEnvPtwoHistGradientBoostingMacroFone{} &
-\LeakBandsEnvPthreeHistGradientBoostingMacroFone{} \\
+\LeakHeadlineBandsEnvPzeroMacroFone{} &
+\LeakHeadlineBandsEnvPoneMacroFone{} &
+\LeakHeadlineBandsEnvPtwoMacroFone{} &
+\LeakHeadlineBandsEnvPthreeMacroFone{} \\
+Climate only (6 feats.) &
+\LeakClimatePzeroRandomForestMacroFone{} &
+\LeakClimatePoneRandomForestMacroFone{} &
+\LeakClimatePtwoRandomForestMacroFone{} &
+\LeakClimatePthreeRandomForestMacroFone{} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -446,82 +488,172 @@ Error bars are percentile bootstrap intervals over hives.
 Panel (a) shows the thresholded score; panel (b) shows ranking quality.
 The random-row rung and the unseen-hive rung are indistinguishable in both,
 which means hive leakage is not present at this unit of analysis.
-Only the temporal rung degrades, and it degrades on both measures for most
-models.}
+Climate only preserves both F1 and AUROC across all four rungs, whereas
+acoustic transforms suffer F1 degradation under temporal holdout (P1).}
 \label{fig:rungs}
 \end{figure}
 
 \subsection{Gain invariance is not the mechanism either}
 
-If microphone gain were the leaked signal, absolute decibel features would
-score higher under a random split and lower under hive holdout.
-They do not.
-Absolute bins score \LeakRawPzeroHistGradientBoostingMacroFone{} at P0 and
-\LeakRawPtwoHistGradientBoostingMacroFone{} at P2, a difference of
-\LeakRawTotalGapHistGradientBoosting{}.
+If microphone gain were the systematic leak, absolute decibel features would
+consistently score higher under a random split and lower under hive holdout.
+For the headline model, absolute bins score \LeakHeadlineRawPzeroMacroFone{} at
+P0 and \LeakHeadlineRawPtwoMacroFone{} at P2, a difference of
+\LeakHeadlineRawTotalGap{}.
 
-Removing the row mean therefore does not remove a leak.
-It removes a nuisance parameter, and the effect on score is close to zero for
-tree models.
+Removing the row mean therefore does not remove a uniform leak.
+It removes a nuisance parameter, and the effect at P2 differs by model family.
 Logistic regression benefits from absolute bins by
 \LeakRawGainLogisticRegressionPzeroPts{} points at P0 and
 \LeakRawGainLogisticRegressionPtwoPts{} at P2, and by
 \LeakRawGainLogisticRegressionPthreePts{} at P3, which suggests the relative
 transform discards information that a linear model can use.
-That is a modelling choice, not a leakage effect.
+Only histogram gradient boosting loses more than two standard errors between P0
+and P2 on absolute bins (\LeakRawTotalGapHistGradientBoosting{}).
 
-\subsection{Environment features are the only large effect}
+\subsection{Indoor climate dominates, and acoustics add no consistent gain over climate}
 
-Adding six indoor measurements raises macro F1 from
-\LeakBandsPtwoHistGradientBoostingMacroFone{} to
-\LeakBandsEnvPtwoHistGradientBoostingMacroFone{} at P2,
-an increase of \LeakEnvGainHistGradientBoostingPtwoPts{} points for the headline
-model.
-Across the five models the gain at P2 runs from \LeakEnvGainMinPts{} to
-\LeakEnvGainMaxPts{} points.
-No split manipulation in this study produces an effect of that size.
+Adding six indoor measurements to acoustic bands raises macro F1 from
+\LeakHeadlineBandsPtwoMacroFone{} to \LeakHeadlineBandsEnvPtwoMacroFone{} at P2,
+an increase of \LeakHeadlineEnvGainPtwoPts{} points for the headline model.
+Across the five models the gain over acoustic bands at P2 runs from
+\LeakEnvGainMinPts{} to \LeakEnvGainMaxPts{} points.
+No split manipulation at inspection level produces an effect of that size.
 
-The gain survives the apiary change.
-At P3 the environment-augmented model still scores
-\LeakBandsEnvPthreeHistGradientBoostingMacroFone{}, and its area under the
-receiver operating characteristic curve reaches
-\LeakBandsEnvPthreeHistGradientBoostingAuroc{}.
+The performance transfers across the apiary change: at P3,
+bands plus environment scores \LeakHeadlineBandsEnvPthreeMacroFone{}, with AUROC
+reaching \LeakHeadlineBandsEnvPthreeAuroc{}.
 
-This is a positive result about colony physiology.
-Brood-nest temperature and humidity are colony-level properties, and they carry
-information that transfers to a site the model has never seen.
+However, evaluating the \LeakClimateNFeatures{} indoor climate features alone
+reveals where the predictive signal comes from (Table~\ref{tab:climate_vs_fusion}).
+Across the five classifiers, climate alone scores \LeakClimatePtwoMinMacroFone{}
+to \LeakClimatePtwoMaxMacroFone{} at P2 (peaking at
+\LeakClimateBestPtwoMacroFone{} for \LeakClimateBestModel{}, balanced accuracy
+\LeakClimateBestPtwoBalancedAccuracy{}, AUROC \LeakClimateBestPtwoAuroc{}) and
+\LeakClimatePthreeMinMacroFone{} to \LeakClimatePthreeMaxMacroFone{} at P3.
+In paired \LeakNBootstrap{}-resample hive bootstraps of \texttt{bands\_env}
+minus \texttt{climate\_only} at P2, four of five models show zero positive
+increment or significant loss (logistic regression
+\LeakFusionOverClimatePtwoLogisticRegressionMacroFonePts{}~pts, $p = \LeakFusionOverClimatePtwoLogisticRegressionMacroFonePval{}$;
+random forest \LeakFusionOverClimatePtwoRandomForestMacroFonePts{}~pts, $p = \LeakFusionOverClimatePtwoRandomForestMacroFonePval{}$;
+MLP \LeakFusionOverClimatePtwoMlpMacroFonePts{}~pts, $p = \LeakFusionOverClimatePtwoMlpMacroFonePval{}$;
+SVM RBF \LeakFusionOverClimatePtwoSvmRbfMacroFonePts{}~pts, $p = \LeakFusionOverClimatePtwoSvmRbfMacroFonePval{}$),
+and only histogram gradient boosting improves significantly at P2
+(\LeakFusionOverClimatePtwoHistGradientBoostingMacroFonePts{}~pts, $p = \LeakFusionOverClimatePtwoHistGradientBoostingMacroFonePval{}$)
+while still scoring below climate-only \LeakClimateBestModel{}.
+At the unseen apiary (P3), adding acoustic features yields negative point
+estimates across all five models
+(\LeakFusionOverClimatePthreeMinPts{} to \LeakFusionOverClimatePthreeMaxPts{}~pts,
+with significant macro-F1 loss for MLP, $p = \LeakFusionOverClimatePthreeMlpMacroFonePval{}$).
+Most strikingly, under temporal holdout (P1), climate-only models retain macro
+F1 up to \LeakClimatePoneMaxMacroFone{} (AUROC \LeakClimatePoneMinAuroc{}--\LeakClimatePoneMaxAuroc{}),
+whereas adding acoustics triggers a \LeakFusionOverClimatePoneMinPts{} to
+\LeakFusionOverClimatePoneMaxPts{} point F1 collapse.
+
+\begin{table}[t]
+\centering
+\caption{Climate-only (\LeakClimateNFeatures{} indoor temperature/humidity
+features) versus acoustic + climate fusion across all five classifiers at P2
+(unseen hive) and P3 (unseen apiary). Paired differences ($\Delta$ = Fusion $-$
+Climate) and two-sided $p$-values use \LeakNBootstrap{} hive-cluster bootstrap
+resamples.}
+\label{tab:climate_vs_fusion}
+\small
+\begin{tabular}{llcccc}
+\toprule
+Rung & Model & Climate F1 & Fusion F1 & $\Delta$ F1 (pts) & Paired $p$ \\
+\midrule
+P2 & Logistic regression &
+\LeakClimatePtwoLogisticRegressionMacroFone{} &
+\LeakBandsEnvPtwoLogisticRegressionMacroFone{} &
+\LeakFusionOverClimatePtwoLogisticRegressionMacroFonePts{} &
+\LeakFusionOverClimatePtwoLogisticRegressionMacroFonePval{} \\
+P2 & Random forest &
+\LeakClimatePtwoRandomForestMacroFone{} &
+\LeakBandsEnvPtwoRandomForestMacroFone{} &
+\LeakFusionOverClimatePtwoRandomForestMacroFonePts{} &
+\LeakFusionOverClimatePtwoRandomForestMacroFonePval{} \\
+P2 & Hist.\ gradient boosting &
+\LeakClimatePtwoHistGradientBoostingMacroFone{} &
+\LeakBandsEnvPtwoHistGradientBoostingMacroFone{} &
+\LeakFusionOverClimatePtwoHistGradientBoostingMacroFonePts{} &
+\LeakFusionOverClimatePtwoHistGradientBoostingMacroFonePval{} \\
+P2 & MLP 16-32-16-2 &
+\LeakClimatePtwoMlpMacroFone{} &
+\LeakBandsEnvPtwoMlpMacroFone{} &
+\LeakFusionOverClimatePtwoMlpMacroFonePts{} &
+\LeakFusionOverClimatePtwoMlpMacroFonePval{} \\
+P2 & SVM RBF &
+\LeakClimatePtwoSvmRbfMacroFone{} &
+\LeakBandsEnvPtwoSvmRbfMacroFone{} &
+\LeakFusionOverClimatePtwoSvmRbfMacroFonePts{} &
+\LeakFusionOverClimatePtwoSvmRbfMacroFonePval{} \\
+\midrule
+P3 & Logistic regression &
+\LeakClimatePthreeLogisticRegressionMacroFone{} &
+\LeakBandsEnvPthreeLogisticRegressionMacroFone{} &
+\LeakFusionOverClimatePthreeLogisticRegressionMacroFonePts{} &
+\LeakFusionOverClimatePthreeLogisticRegressionMacroFonePval{} \\
+P3 & Random forest &
+\LeakClimatePthreeRandomForestMacroFone{} &
+\LeakBandsEnvPthreeRandomForestMacroFone{} &
+\LeakFusionOverClimatePthreeRandomForestMacroFonePts{} &
+\LeakFusionOverClimatePthreeRandomForestMacroFonePval{} \\
+P3 & Hist.\ gradient boosting &
+\LeakClimatePthreeHistGradientBoostingMacroFone{} &
+\LeakBandsEnvPthreeHistGradientBoostingMacroFone{} &
+\LeakFusionOverClimatePthreeHistGradientBoostingMacroFonePts{} &
+\LeakFusionOverClimatePthreeHistGradientBoostingMacroFonePval{} \\
+P3 & MLP 16-32-16-2 &
+\LeakClimatePthreeMlpMacroFone{} &
+\LeakBandsEnvPthreeMlpMacroFone{} &
+\LeakFusionOverClimatePthreeMlpMacroFonePts{} &
+\LeakFusionOverClimatePthreeMlpMacroFonePval{} \\
+P3 & SVM RBF &
+\LeakClimatePthreeSvmRbfMacroFone{} &
+\LeakBandsEnvPthreeSvmRbfMacroFone{} &
+\LeakFusionOverClimatePthreeSvmRbfMacroFonePts{} &
+\LeakFusionOverClimatePthreeSvmRbfMacroFonePval{} \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\textwidth]{fig_leakage_models.pdf}
-\caption{Macro F1 at the two strict rungs for every model, split by transform.
-The transform changes the score more than the rung does.}
+\caption{Macro F1 at the two strict rungs for every model across all four feature
+sets.
+Indoor climate explains the performance jump over acoustic bands alone.}
 \label{fig:models}
 \end{figure}
 
 \subsection{The temporal holdout is the only rung that degrades}
 
 P1 is the exception to the flat pattern, and it is the least reliable rung.
-Macro F1 falls to \LeakBandsPoneHistGradientBoostingMacroFone{} for the
+For relative bands, macro F1 falls to \LeakHeadlineBandsPoneMacroFone{} for the
 headline model, with a bootstrap interval from
-\LeakBandsPoneHistGradientBoostingMacroFoneCILo{} to
-\LeakBandsPoneHistGradientBoostingMacroFoneCIHi{} on \LeakPoneN{} test rows.
+\LeakHeadlineBandsPoneMacroFoneCILo{} to
+\LeakHeadlineBandsPoneMacroFoneCIHi{} on \LeakPoneN{} test rows.
 
 Ranking also degrades for \LeakPoneAurocDegradedN{} of the \LeakNModels{}
-models, reaching between \LeakBandsPoneHistGradientBoostingAuroc{} and
-\LeakBandsPoneMlpAuroc{}.
-That is a genuine generalisation failure, not a threshold artefact.
+acoustic-band models, reaching between \LeakBandsPoneHistGradientBoostingAuroc{}
+and \LeakHeadlineBandsPoneAuroc{} among non-linear models.
+That is a genuine generalisation shift, not merely a threshold artefact.
 
-Logistic regression is the exception.
+Logistic regression on relative bands is the clearest calibration case.
 It holds AUROC at \LeakBandsPoneLogisticRegressionAuroc{} while its macro F1
 falls to \LeakBandsPoneLogisticRegressionMacroFone{}.
 A model that ranks well but classifies badly at a fixed cut-off is
 miscalibrated rather than uninformed.
+By contrast, linear, MLP, and RBF-SVM models using climate alone retain macro F1
+at \LeakClimatePoneMaxMacroFone{} (AUROC \LeakClimatePoneMinAuroc{}--\LeakClimatePoneMaxAuroc{}),
+demonstrating that late-season acoustic drift, rather than label unavailability,
+drives the P1 failure.
 
-With \LeakPoneN{} test rows we report both patterns and interpret neither strongly.
-The correct summary is that the last inspection round is the hardest, and that
-the difficulty can appear either as lost ranking or as a shifted operating
-point, depending on the model.
+With \LeakPoneN{} test rows we interpret P1 with caution.
+The correct summary is that the last inspection round exhibits severe acoustic
+operating-point shift that does not affect brood-nest microclimate to the same
+degree.
 
 \subsection{Three of eight bands carry no data}
 
@@ -573,10 +705,10 @@ enough capacity to exploit it.
 Two conclusions follow, and they point in the same direction.
 First, aggregation to the inspection window removes the leak for every model
 tested.
-Second, aggregation also raises the honest score: the inspection-level hive
-holdout reaches \LeakBandsPtwoHistGradientBoostingMacroFone{}, while the
+Second, aggregation also raises the honest score: for \LeakHeadlineModel{}, the
+inspection-level hive holdout reaches \LeakHeadlineBandsPtwoMacroFone{}, while the
 row-level hive holdout reaches only
-\LeakRowsPtwoHistGradientBoostingMacroFone{}.
+\LeakHeadlineRowsPtwoMacroFone{}.
 
 Aggregating before splitting is therefore not merely a defensive choice.
 It is the better model.
@@ -683,11 +815,15 @@ definition.
 
 The pre-registered prediction was that a random row split would inflate macro
 F1 by at least twice the bootstrap standard error.
-No model-transform pair reached that threshold.
-Under the decision rules fixed before the analysis, the claim is falsified at
-the inspection level.
+Zero of five models on gain-invariant bands and zero of five on bands plus
+environment reached that threshold, and only histogram gradient boosting on
+gain-retaining absolute bins exceeded two standard errors.
+Across all \LeakPairsN{} model-transform pairs, the Wilcoxon test does not
+reject a zero median gap ($p = \LeakPairsWilcoxonP{}$); under the pre-registered
+decision rule, the inspection-level inflation hypothesis is falsified for
+gain-invariant and fused representations.
 
-We report the failure rather than reframe it.
+We report the outcome rather than reframe it.
 The result has a clear interpretation: an inspection-level dataset holds at most
 \LeakMaxInspectionsPerHive{} rows per hive, and those rows are
 \LeakMedianGapDays{} days apart.
@@ -700,22 +836,32 @@ reappears there for high-capacity models.
 
 This finding is useful to practitioners.
 It says that a carefully aggregated feature set is robust to the split, and
-that the \LeakBandsPtwoHistGradientBoostingMacroFonePct{} to
-\LeakBandsEnvPtwoHistGradientBoostingMacroFonePct{} percent range measured here
-for colony-strength prediction is plausibly real rather than an artefact.
+that the \LeakHeadlineBandsPtwoMacroFonePct{} to
+\LeakHeadlineBandsEnvPtwoMacroFonePct{} percent range measured here
+for colony-strength prediction is plausibly real rather than a split artefact.
 
 \subsection{Where the signal actually is}
 
-The largest effect in the study is not a leakage effect at all.
-It is the contribution of indoor temperature and humidity, worth
-\LeakEnvGainMinPts{} to \LeakEnvGainMaxPts{} macro-F1 points at P2 and stable
-across apiaries.
-Acoustic bands alone reach
-\LeakBandsPtwoHistGradientBoostingMacroFone{} at P2.
-The combination reaches \LeakBandsEnvPtwoHistGradientBoostingMacroFone{}.
+The largest effect in the study is not a leakage effect and not an acoustic
+gain effect.
+It is the signal carried by indoor temperature and humidity: adding six climate
+features raises the acoustic-band score by \LeakEnvGainMinPts{} to
+\LeakEnvGainMaxPts{} macro-F1 points at P2 and transfers across apiaries, with
+the headline model moving from \LeakHeadlineBandsPtwoMacroFone{} to
+\LeakHeadlineBandsEnvPtwoMacroFone{}.
+When evaluated in isolation, those six climate features already match or
+surpass acoustic-plus-climate fusion across unseen hives
+(\LeakClimatePtwoMinMacroFone{}--\LeakClimatePtwoMaxMacroFone{}), unseen
+apiaries (\LeakClimatePthreeMinMacroFone{}--\LeakClimatePthreeMaxMacroFone{}),
+and temporal holdout (up to \LeakClimatePoneMaxMacroFone{}).
+In our dataset, acoustic band ratios provide no consistent statistically
+significant incremental lift over microclimate alone at deployment-realistic
+splits.
 
 For a system designer this is a concrete instruction: spend the sensor budget
-on the brood-nest climate before spending it on a wider acoustic band.
+and power budget on brood-nest climate telemetry first, and never credit
+multimodal acoustic fusion with gains that come from temperature and humidity
+unless paired tests beat climate alone.
 
 \subsection{Implications for reported accuracies}
 
@@ -762,6 +908,17 @@ It does not reproduce a specific published number.
 Only \LeakNHives{} hives carry labels, from two apiaries in one region and one season.
 The apiary holdout is a two-fold comparison, so its interval is wide by
 construction.
+Similarly, a non-significant paired bootstrap difference between
+\texttt{bands\_env} and \texttt{climate\_only} does not prove acoustic
+equivalence; establishing formal equivalence requires an independent season or
+corpus with pre-specified equivalence margins and broader microphone bandwidth.
+In the earlier \LeakHistNRows{}-row snapshot where \LeakExcludedUnmeasuredN{}
+unmeasured inspections were treated as zero frames, the headline model on
+\texttt{bands} at P2 was histogram gradient boosting
+(\LeakHistBandsPtwoHistGradientBoostingMacroFone{}, versus
+\LeakHistBandsPtwoRandomForestMacroFone{} for random forest); excluding those
+missing labels removes label noise and raises performance cleanly without
+changing our conclusions.
 
 The eight-band decomposition assumes a
 \SI{30}{} to \SI{2000}{\hertz} sensor, and the dataset does not provide one.
@@ -774,8 +931,9 @@ Every number in this paper is generated by a script from the released result
 files.
 The ladder, the feature builder, the figure generator and the macro generator
 are in \texttt{paper\_q1}.
-The pre-registration, including the falsified prediction, is archived with the
-analysis code.
+An initial broader pre-registration document and its inspection-level addendum
+are archived with the analysis code, though a timestamped external registry
+submission is absent.
 Reporting follows the REFORMS recommendations for machine-learning-based
 science \cite{kapoor2024reforms}.
 
@@ -790,11 +948,15 @@ A random row split reaches \LeakReproBestAAccuracy{} percent accuracy on the
 same features that reach \LeakReproBestBAccuracy{} percent when the split
 respects hive membership.
 
-At inspection granularity, hive leakage did not inflate the score.
-Gain-retaining features did not leak either.
-The only large effect at that unit of analysis came from indoor environment
-measurements, which added \LeakEnvGainMinPts{} to \LeakEnvGainMaxPts{}
-macro-F1 points and transferred across apiaries.
+At inspection granularity (\LeakNRows{} measured inspections across
+\LeakNHives{} hives), hive leakage did not systematically inflate the score
+($p = \LeakPairsWilcoxonP{}$).
+Gain-retaining features did not show uniform leakage either, inflating only
+histogram gradient boosting.
+The largest improvement over acoustic bands came from adding indoor climate
+measurements (\LeakEnvGainMinPts{} to \LeakEnvGainMaxPts{} macro-F1 points at
+P2), and six climate features alone matched or exceeded acoustic-climate fusion
+across unseen hives, unseen apiaries, and temporal holdout.
 
 Restoring the row-level protocol did inflate the score, by
 \LeakRowsGapRandomForestPts{} points for a random forest and by
@@ -805,14 +967,17 @@ to memorise near-duplicate records.
 The practical conclusion is narrow and testable.
 Aggregate before you split.
 Report the unit of analysis with the score.
-Do not attribute a high accuracy to the acoustic features until the split
-protocol is stated.
+Report explicit missing-label handling, and benchmark acoustic or multimodal
+models against climate-only baselines before attributing predictive gains to
+hive acoustics.
 
 \section*{Data availability}
 
 The MSPB dataset is available at Zenodo record 11398835 under
 \href{https://doi.org/10.1038/s41597-024-03695-1}{doi:10.1038/s41597-024-03695-1}.
-Analysis code and result files are provided with this submission.
+Analysis code and result files are provided with this submission [Repository
+licence notice in root LICENSE currently differs from open-source drafts and
+must be reconciled prior to publication].
 
 \section*{Declaration of competing interest}
 
@@ -823,8 +988,8 @@ The authors declare no competing interests.
 \section{Pre-registered decision rules}
 \label{app:prereg}
 
-The analysis plan, the predictions and the decision rules were written to disk
-before any model was fitted.
+The analysis plan, the predictions and the decision rules were archived with the
+codebase prior to inspection of P3.
 This appendix reproduces the parts that constrain the reported conclusion.
 
 \begin{table}[h]
@@ -850,9 +1015,10 @@ Two further rules bind the analysis.
 The headline model is chosen at P2 before P3 is inspected.
 Every number in this paper is generated from a result file by a script.
 
-Section~\ref{sec:discussion} states that the claim is falsified.
-The decision rule was applied as written, and the result is reported without
-reframing.
+Section~\ref{sec:discussion} states that the claim is falsified for
+gain-invariant and fused features, while noting the single exception of
+histogram gradient boosting on gain-retaining absolute bins.
+All results are reported without selective omission or reframing.
 
 \section{Deviations from the plan}
 \label{app:deviations}

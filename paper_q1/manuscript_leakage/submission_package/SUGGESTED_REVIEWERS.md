@@ -2,6 +2,8 @@
 
 **Journal:** *Computers and Electronics in Agriculture* (Elsevier)
 
+> **[Note for authors before upload]:** Verify current institutional affiliations and contact email addresses before entering reviewer nominations in Editorial Manager.
+
 The following independent researchers have published extensively on bioacoustic honeybee monitoring, precision apiculture sensing, and machine learning evaluation methodologies, and have no conflicts of interest with the authors:
 
 1. **Dr. Inês Nolasco**  
