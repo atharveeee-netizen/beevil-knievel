@@ -38,8 +38,18 @@ def main():
     rows = []
     for name, src in files:
         target = args.out/name
-        subprocess.run(["ffmpeg","-v","error","-nostdin","-n","-i",str(src.resolve()),"-map","0:a:0",
-                        "-c:a","pcm_s16le",str(target.resolve())],check=True)
+        # Raw samples, then a plain header. FFmpeg writes an extended header above 48 kHz, which
+        # Python's wave module cannot read before version 3.12.
+        probe = subprocess.run(["ffprobe","-v","error","-select_streams","a:0","-show_entries","stream=sample_rate,channels",
+                                "-of","csv=p=0",str(src.resolve())],capture_output=True,text=True,check=True).stdout
+        rate, channels = map(int, probe.strip().split(",")[:2])
+        pcm = subprocess.run(["ffmpeg","-v","error","-nostdin","-i",str(src.resolve()),"-map","0:a:0",
+                              "-f","s16le","-c:a","pcm_s16le","-"],capture_output=True,check=True).stdout
+        with wave.open(str(target),"wb") as f:
+            f.setnchannels(channels)
+            f.setsampwidth(2)
+            f.setframerate(rate)
+            f.writeframes(pcm)
         with wave.open(str(target),"rb") as f:
             if f.getnframes() == 0:
                 raise ValueError(f"{src} is empty")

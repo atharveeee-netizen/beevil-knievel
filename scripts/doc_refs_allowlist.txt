@@ -13,7 +13,6 @@ paper_q1/bench_raw/temp_calibration_20261023.csv
 paper_q1/results/measured_power_bench.json      # written by parse_ppk2 after the PPK2 run
 paper_q1/results/measured_lora_per.json         # written by parse_lora_per after the conducted sweep
 paper_q1/results/measured_temp_calibration.json # written by parse_temp_cal after the calibration run
-paper_q1/figures/fig_hardware_bench_photo.jpg   # photograph of the bench setup, to be taken
 
 # --- Downloaded at run time, never committed ---
 data/raw/beetogether/                           # needs a Kaggle token (human task 01)
