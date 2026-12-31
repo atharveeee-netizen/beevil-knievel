@@ -1,6 +1,6 @@
 {
-  "title": "Beevil Knievel: Precision Apiculture Cyber-Physical Monitoring and Honeybee Acoustic Leakage Benchmark",
-  "description": "Complete research artifacts, reproducible evaluation pipelines, and telemetry datasets for honeybee (Apis mellifera) bioacoustic classification and edge-native colony monitoring. Includes pre-registered evaluation protocols separating split leakage from acoustic feature encoding across 1,836,914 telemetry rows and 53 hives from the public MSPB dataset.",
+  "title": "Beevil Knievel: Honey bee colony monitoring and a study of what a hive microphone adds",
+  "description": "Code, results and drafts: a study of climate and sound sensors for colony strength on the public MSPB dataset (293 inspections, 53 hives), gateway software tested with simulated frames, and node firmware that compiles but has not been run on hardware.",
   "creators": [
     {
       "name": "Dahima, Atharve",
@@ -14,8 +14,7 @@
       "name": "Sharma, Vishal"
     }
   ],
-  "access_right": "open",
-  "license": "MIT",
+  "access_right": "restricted",
   "upload_type": "software",
   "keywords": [
     "precision apiculture",
@@ -27,6 +26,6 @@
     "LoRa",
     "edge computing",
     "TinyML"
-  ]
+  ],
+  "access_conditions": "All rights reserved by the authors. Ask for access. Tables derived from MSPB are CC BY-NC 4.0."
 }
-

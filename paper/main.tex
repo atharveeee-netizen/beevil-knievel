@@ -70,7 +70,7 @@ Most beekeepers still assess colony health by opening the hive every one to thre
 
 Turning these findings into deployable systems requires solving several coupled problems at once: sensing inside the brood nest without disturbing it, extracting decision-relevant features on a microcontroller, delivering them over kilometre-scale links on a battery budget, and operating a gateway that survives rural power cuts without cloud connectivity. Prototype reports also often blur the boundary between measured, simulated and aspirational performance, which makes them hard to reproduce or compare.
 
-This paper presents \emph{Beevil Knievel}~\cite{beevilrepo}, a three-tier prototype that targets these problems, and evaluates it with an explicit separation of evidence classes. Source code and simulation models are openly available on GitHub (\url{https://github.com/atharveeee-netizen/beevil-knievel}). Our contributions are:
+This paper presents \emph{Beevil Knievel}~\cite{beevilrepo}, a three-tier prototype that targets these problems, and evaluates it with an explicit separation of evidence classes. Source code and simulation models can be viewed on GitHub (\url{https://github.com/atharveeee-netizen/beevil-knievel}). Our contributions are:
 \begin{enumerate}
 \item a 36-byte telemetry contract with explicit missing-data values for a proposed nRF52840/SX1262 and Raspberry Pi system (Section~\ref{sec:arch}),
 \item host tests of the C++ signal processing, UART reception, sequence accounting and recovery from interrupted writes (Sections~\ref{sec:m-sw} and~\ref{sec:r-sw}),
@@ -337,7 +337,7 @@ with $N_\mathrm{FFT} = 2048$ and 50\% overlap over \SI{1}{s}. Test signals are t
 The advisory model is a Random Forest~\cite{breiman2001,pedregosa2011} (100 trees, depth 8) over four features: brood temperature, dominant acoustic frequency, \COtwo{} and hive mass, trained on 1500 samples drawn from class-conditional Gaussians whose parameters follow published ranges (healthy 1051, swarming 138, starvation 158, queenless 153). We report stratified five-fold cross-validation, robustness to additive Gaussian perturbations scaled to the healthy-class standard deviations (\SI{0.5}{\celsius}, \SI{40}{Hz}, \SI{150}{ppm}, \SI{2.5}{kg}), and single-sensor drop-out in which one feature is replaced by its healthy-class median.
 
 \subsection{Multiphysics Models}\label{sec:m-sim}
-The repository contains ANSYS models built with ANSYS Student 2026 R1 (Mechanical, SPEOS) and Electronics Desktop Student 2025 R2.4 (HFSS). Simulation files and model geometry are preserved in the repository (\url{https://github.com/atharveeee-netizen/beevil-knievel/tree/main/hardware/simulations}). We report only the models whose solutions are documented by a solver log or by a screenshot of the solver interface (Table~\ref{tab:ansys}).
+The repository contains ANSYS models built with ANSYS Student 2026 R1 (Mechanical, SPEOS) and Electronics Desktop Student 2025 R2.4 (HFSS). Simulation files and model geometry are preserved in the repository (\url{https://github.com/atharveeee-netizen/beevil-knievel/tree/main/simulations}). We report only the models whose solutions are documented by a solver log or by a screenshot of the solver interface (Table~\ref{tab:ansys}).
 
 % ===========================================================================
 \section{Results}\label{sec:results}
@@ -634,9 +634,7 @@ The software tests exposed two distinct risks. Fixed transmission schedules can 
 Base code is available in the project repository (\url{https://github.com/atharveeee-netizen/beevil-knievel})~\cite{beevilrepo}. The accompanying revision contains the new test harnesses, analysis scripts and result files.
 
 \section*{Acknowledgment}
-% TODO(authors): IEEE requires AI-generated text, figures or code to be disclosed in the Acknowledgments
-% (name the system, the sections concerned and the level of use). Add that statement here if it applies.
-The authors thank the IEEE HART (Hardware for AI, Research, \& Talent-building) team, organisers of the HardwAIre Challenge, for project support, and L.~Shankar for contributions to the Beevil Knievel prototype design.
+The authors thank the IEEE HART (Hardware for AI, Research, \& Talent-building) team, organisers of the HardwAIre Challenge, for project support, and L.~Shankar for contributions to the Beevil Knievel prototype design. The authors used Google Gemini through the Antigravity IDE, OpenAI Codex and Anthropic Claude in this work. These tools wrote most of the software, the analysis scripts and the plotting code, and drafted text in every section. No figure in this paper was made with an image generator. The authors reviewed the material and take full responsibility for the content. % AUTHORS: confirm or correct each sentence before submission
 
 \bibliographystyle{IEEEtran}
 \bibliography{references}

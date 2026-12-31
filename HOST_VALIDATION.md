@@ -1,5 +1,11 @@
 # Beevil Knievel | Engineering review and host validation
 
+> **Record of the review of November and December 2026.** Later changes on 31 December 2026: the node
+> firmware has radio, humidity and probe drivers and a new cooling alarm, the cloud model demo was
+> removed, the sound features were corrected, and the study scripts were replaced. Current state:
+> `README.md`, `LIMITATIONS.md` and `simulation/bench/README.md`.
+
+
 ## Decision for the next build
 
 Use the 36-byte v2 payload and independent reporting jitter for the first radio experiment. Preserve a wired copy of every transmitted frame. Test the actual receiver with one node before planning a network. Keep the existing temperature detector for comparison, log raw temperatures and alarms, and avoid using its output as a diagnosis.

@@ -21,6 +21,9 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include <SPI.h>
+#ifdef BEEVIL_PDM_MIC
+#include <PDM.h>
+#endif
 #include <math.h>
 
 // Configuration Headers
@@ -50,7 +53,8 @@ typedef struct {
     bool has_lis3dh;
     bool has_veml7700;
     bool has_hx711;
-    bool has_inmp441;
+    bool has_inmp441;   // any microphone. The name matches the presence flag
+    bool has_shtc3;
     uint8_t ds18b20_count;
     uint16_t presence_mask;
 } SensorPresenceState;
@@ -65,9 +69,34 @@ static bool g_output_csv = false;
 // CUSUM THERMAL FILTER STATE
 // ----------------------------------------------------------------------------
 #include "../lib/bee_dsp/cusum.h"
+#include "../lib/bee_node/convert.h"
+#include "../lib/bee_node/radio.h"
+#include "../lib/bee_node/sensors.h"
 static bee::BroodAlarm g_alarm(BROOD_SLACK_C, BROOD_THRESHOLD_CH, (float)BEEVIL_CUSUM_BASELINE_HOURS,
                                BROOD_COLD_C, BROOD_CLEAR_HOURS);
 static uint32_t g_alarm_last_ms = 0;
+
+// Radio, humidity sensor and frame probes
+static bee::Radio g_radio;
+static bool g_radio_ok = false;
+static bee::FrameProbes g_probes;
+static uint32_t g_tx_ok = 0, g_tx_failed = 0;
+#ifdef BEEVIL_PDM_MIC
+static bee::Microphone g_mic;
+#endif
+
+// Independent timing on every node: random numbers from the chip's own noise source
+static uint32_t randomWord() {
+    uint32_t v = 0;
+    NRF_RNG->TASKS_START = 1;
+    for (int i = 0; i < 4; ++i) {
+        NRF_RNG->EVENTS_VALRDY = 0;
+        while (!NRF_RNG->EVENTS_VALRDY) {}
+        v = v << 8 | (NRF_RNG->VALUE & 0xFF);
+    }
+    NRF_RNG->TASKS_STOP = 1;
+    return v;
+}
 
 // ----------------------------------------------------------------------------
 // BLACKBOX RING BUFFER
@@ -162,6 +191,7 @@ void scanBuses() {
     g_sensors.has_lis3dh = false;
     g_sensors.has_veml7700 = false;
     g_sensors.has_hx711 = false;
+    g_sensors.has_shtc3 = false;
 
     for (uint8_t addr = 1; addr < 127; addr++) {
         Wire.beginTransmission(addr);
@@ -191,6 +221,12 @@ void scanBuses() {
         }
     }
 
+    // The SHTC3 sleeps and does not answer a plain scan, so it is asked for a reading.
+    float t_air, rh;
+    g_sensors.has_shtc3 = bee::Shtc3::read(t_air, rh);
+    if (g_sensors.has_shtc3) Serial.printf("  I2C 0x70 SHTC3          DETECTED REAL_SENSOR  %.2f C, %.1f %%RH\n", t_air, rh);
+    else                     Serial.println(F("  I2C 0x70 SHTC3          NOT_CONNECTED UNAVAILABLE"));
+
     if (!g_sensors.has_tmp117)   Serial.println(F("  I2C 0x48 TMP117         NOT_CONNECTED UNAVAILABLE"));
     if (!g_sensors.has_scd41)    Serial.println(F("  I2C 0x62 SCD41          NOT_CONNECTED UNAVAILABLE"));
     if (!g_sensors.has_bme688)   Serial.println(F("  I2C 0x76 BME688         NOT_CONNECTED UNAVAILABLE"));
@@ -200,14 +236,19 @@ void scanBuses() {
 
     // B. 1-Wire Thermal Grid Scan
     Serial.println(F("\n[1-WIRE SCAN] Probing 1-Wire pin P0.04 (PIN_ONEWIRE_BROOD_GRID)..."));
-    // Dedicated physical pin probe: without Dallas hardware connected, report 0
-    g_sensors.ds18b20_count = 0;
-    Serial.printf("  1-WIRE P0.04 DS18B20_GRID DETECTED %u NOT_CONNECTED\n", g_sensors.ds18b20_count);
+    g_probes.begin();
+    g_sensors.ds18b20_count = g_probes.count;
+    Serial.printf("  1-WIRE P0.04 DS18B20_GRID DETECTED %u\n", g_sensors.ds18b20_count);
 
-    // C. I2S Digital Audio Microphone Scan
-    Serial.println(F("\n[I2S AUDIO SCAN] Checking I2S INMP441 / ICS-43434 channel..."));
-    g_sensors.has_inmp441 = false; // Bench prototype default without daughterboard populated
-    Serial.println(F("  I2S INMP441_MIC         NOT_CONNECTED UNAVAILABLE"));
+    // C. Microphone
+#ifdef BEEVIL_PDM_MIC
+    uint8_t test_bands[8];
+    g_sensors.has_inmp441 = g_mic.capture(test_bands);
+    Serial.printf("\n[PDM AUDIO] microphone %s\n", g_sensors.has_inmp441 ? "DETECTED REAL_SENSOR" : "NOT_CONNECTED UNAVAILABLE");
+#else
+    g_sensors.has_inmp441 = false;
+    Serial.println(F("\n[AUDIO] not in this build (use -e field_sound with a PDM microphone)"));
+#endif
 
     // D. On-Chip Silicon Diagnostics
     Serial.println(F("\n[ON-CHIP ADC & SILICON]"));
@@ -219,7 +260,8 @@ void scanBuses() {
 
     // E. SPI LoRa Radio Probe
     Serial.println(F("\n[SPI LORA RADIO] Probing Semtech SX1262..."));
-    Serial.println(F("  SPI SX1262_TRANSCEIVER  PLANNED (driver integration pending physical radio bench test)\n"));
+    g_radio_ok = g_radio.begin();
+    Serial.printf("  SPI SX1262_TRANSCEIVER  %s (code %d)\n\n", g_radio_ok ? "READY" : "NOT_RESPONDING", g_radio.error);
 
     // Build Presence Mask
     g_sensors.presence_mask = 0;
@@ -245,7 +287,7 @@ void printBootBanner() {
     Serial.println(F("BOOT OK"));
     Serial.println(F("MCU: Nordic Semiconductor nRF52840 (ARM Cortex-M4F @ 64 MHz)"));
     Serial.println(F("BOARD: WisBlock RAK4631 (RAK5005-O Base)"));
-    Serial.println(F("FIRMWARE: Beevil-Node v2.1.0-bench"));
+    Serial.println(F("FIRMWARE: Beevil-Node v2.2.0"));
     Serial.printf("BUILD: %s %s\n", __DATE__, __TIME__);
     
     // Read Reset Reason from Nordic POWER register
@@ -304,13 +346,14 @@ void dispatchTelemetry() {
     g_telemetry.hive_id = BEEVIL_HIVE_ID;
     g_telemetry.seq     = (uint16_t)(g_packet_counter & 0xFFFF);
     
-    // 5-Frame Grid: If DS18B20 connected, read live probes; else -9999 (never duplicate die_t)
-    for (int i = 0; i < 5; i++) {
-        g_telemetry.frame_temps_c_x100[i] = (int16_t)-9999;
-    }
+    // Frame probes: missing or failed probes are sent as -9999
+    int16_t frame_temps[5];
+    g_probes.read(frame_temps);
+    memcpy(g_telemetry.frame_temps_c_x100, frame_temps, sizeof frame_temps);
 
-    // Environmental sensors: Strictly send 0xFFFF sentinel if not physically connected (Item 17)
-    g_telemetry.humidity_pct_x100 = 0xFFFF;
+    // Humidity from the SHTC3. The fields after it have no driver and always carry "missing".
+    float t_air = NAN, rh = NAN;
+    g_telemetry.humidity_pct_x100 = g_sensors.has_shtc3 && bee::Shtc3::read(t_air, rh) ? bee::humidity_field(rh) : 0xFFFF;
     g_telemetry.voc_gas_kohm_x10  = 0xFFFF;
     g_telemetry.co2_ppm           = 0xFFFF;
     g_telemetry.weight_kg_x100    = 0xFFFF;
@@ -320,13 +363,23 @@ void dispatchTelemetry() {
     g_telemetry.tilt_deg          = 0xFF;
 
     // Acoustic FFT Bands: Zero if mic unpopulated
-    memset(g_telemetry.fft_energy_bands, 0, 8);
+    uint8_t bands[8] = {0};
+#ifdef BEEVIL_PDM_MIC
+    if (!g_sensors.has_inmp441 || !g_mic.capture(bands)) memset(bands, 0, sizeof bands);
+#endif
+    memcpy(g_telemetry.fft_energy_bands, bands, sizeof bands);
 
     // Dedicated flags byte: NEVER OR'd into tilt_deg (Item 11 fix)
     g_telemetry.flags = 0;
     if (queen_alert) g_telemetry.flags |= ALERT_FLAG_QUEENLESS_CUSUM;
     if (soc < 15.0f) g_telemetry.flags |= ALERT_FLAG_LOW_BATTERY_SOC;
     if (g_telemetry.tilt_deg > 15 && g_telemetry.tilt_deg != 0xFF) g_telemetry.flags |= ALERT_FLAG_TILT_TAMPER;
+
+    // Radio: one 36-byte frame. The radio adds its own checksum.
+    if (g_radio_ok) {
+        if (g_radio.send(reinterpret_cast<const uint8_t*>(&g_telemetry), sizeof g_telemetry)) g_tx_ok++;
+        else g_tx_failed++;
+    }
 
     // 5. Output Machine-Readable JSON Lines (JSONL)
     if (!g_output_csv) {
@@ -355,6 +408,10 @@ void dispatchTelemetry() {
         if (g_telemetry.weight_kg_x100 != 0xFFFF) Serial.print(g_telemetry.weight_kg_x100 / 100.0f, 2); else Serial.print(F("null"));
         Serial.print(F(",\"lux\":"));
         if (g_telemetry.lux != 0xFFFF) Serial.print(g_telemetry.lux); else Serial.print(F("null"));
+        Serial.print(F(",\"tx_ok\":"));
+        Serial.print(g_tx_ok);
+        Serial.print(F(",\"tx_failed\":"));
+        Serial.print(g_tx_failed);
         Serial.print(F(",\"presence_mask\":"));
         Serial.print(g_sensors.presence_mask);
         Serial.print(F(",\"status\":\"BENCH_PROTOTYPE\""));
@@ -465,9 +522,22 @@ void setup() {
 // ARDUINO MAIN LOOP
 // ----------------------------------------------------------------------------
 void loop() {
+#ifdef BEEVIL_FIELD_MODE
+    // Field build: wake, measure, send, then sleep with the radio off and the sensor rail
+    // switched off. delay() lets the processor sleep. The sleep current has not been measured.
+    digitalWrite(WB_IO2, HIGH);
+    delay(50);                       // supply settles, sensors start
+    Wire.begin();
+    if (g_radio_ok) g_radio.wake();
+    dispatchTelemetry();
+    if (g_radio_ok) g_radio.sleep();
+    Wire.end();
+    digitalWrite(WB_IO2, LOW);
+    delay(bee::jittered_ms(NOMINAL_TELEMETRY_INTERVAL_MS, randomWord()));
+#else
     handleCommands();
 
-    uint32_t now = millis();
+    const uint32_t now = millis();
     if (now - g_last_telemetry_ms >= BENCHMARK_TELEMETRY_INTERVAL_MS) {
         g_last_telemetry_ms = now;
 
@@ -475,4 +545,5 @@ void loop() {
         dispatchTelemetry();
         digitalWrite(LED_GREEN, LOW);
     }
+#endif
 }

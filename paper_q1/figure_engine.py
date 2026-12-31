@@ -42,39 +42,6 @@ def set_publication_style():
     })
 
 
-def plot_fig1_pipeline(out_dir: Path):
-    """Fig 1: Architecture flowchart (Firmware -> LoRa -> Gateway -> Cloud/Analytics)."""
-    fig, ax = plt.subplots(figsize=(8.5, 3.2), dpi=300)
-    ax.axis("off")
-
-    # Boxes: Node -> LoRa Frame v2 -> Gateway -> Edge Analytics
-    boxes = [
-        ("Sensor Node\n(RAK4631 nRF52840)", "16 kHz Audio DMA\n31-tap FIR + 4x Decimate\n512-pt FFT (CMSIS-DSP)\nINT8 TinyML Inference\nDS18B20 Temp Probe", 0.05, 0.2, 0.22, 0.65, "#E3F2FD"),
-        ("LoRa PHY Link\n(IN865 / Model)", "Airtime: 77.06 ms (SF7)\nTx Power: +14 dBm\n36-byte Frame v2\nPayload CRC + Flags", 0.35, 0.2, 0.18, 0.65, "#FFF3E0"),
-        ("Gateway Radio HAT\n(Waveshare / RPi 3B+)", "Ebyte E22-900T22S\nSX1262 LoRa (UART)\nFastAPI + SQLite Ingest\nSentinels & Triage Rules", 0.61, 0.2, 0.18, 0.65, "#E8F5E9"),
-        ("Decision Support\n(Edge Server)", "Page-CUSUM Anomaly\nThermal Deficit Alerts\nStratified Evaluation\nAnti-Leakage Validation", 0.86, 0.2, 0.13, 0.65, "#F3E5F5")
-    ]
-
-    for title, desc, x, y, w, h, col in boxes:
-        rect = plt.Rectangle((x, y), w, h, facecolor=col, edgecolor="#37474F", linewidth=1.5, transform=ax.transAxes, zorder=2)
-        ax.add_patch(rect)
-        ax.text(x + w/2, y + h - 0.12, title, ha="center", va="top", weight="bold", fontsize=9.5, transform=ax.transAxes, zorder=3)
-        ax.text(x + w/2, y + 0.06, desc, ha="center", va="bottom", fontsize=7.5, transform=ax.transAxes, zorder=3)
-
-    # Arrows
-    ax.annotate("", xy=(0.35, 0.52), xytext=(0.27, 0.52), xycoords="axes fraction",
-                arrowprops=dict(arrowstyle="->", color="#37474F", lw=1.8))
-    ax.annotate("", xy=(0.61, 0.52), xytext=(0.53, 0.52), xycoords="axes fraction",
-                arrowprops=dict(arrowstyle="->", color="#37474F", lw=1.8))
-    ax.annotate("", xy=(0.86, 0.52), xytext=(0.79, 0.52), xycoords="axes fraction",
-                arrowprops=dict(arrowstyle="->", color="#37474F", lw=1.8))
-
-    ax.set_title("Figure 1: End-to-End Beevil Knievel Monitoring & Analytic Pipeline [ANALYTICAL_MODEL]", fontsize=11, weight="bold")
-    fig.savefig(out_dir / "fig1_system_architecture.pdf", bbox_inches="tight")
-    fig.savefig(out_dir / "fig1_system_architecture.png", bbox_inches="tight")
-    plt.close(fig)
-
-
 def plot_fig2_bands(out_dir: Path):
     """Fig 2: 8 Biological acoustic frequency bands and FIR decimation filter response."""
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(9.0, 3.6), dpi=300)
@@ -295,8 +262,6 @@ def generate_all_figures() -> int:
         print("  [WARN] main_results.json not found; using fallback structure.")
         main_results = {"model_summaries": {}}
 
-    print("Generating Figure 1: System Architecture...")
-    plot_fig1_pipeline(out_dir)
 
     print("Generating Figure 2: Acoustic Band Filterbank...")
     plot_fig2_bands(out_dir)
@@ -314,14 +279,7 @@ def generate_all_figures() -> int:
     print("Generating Figure 6: LoRa Link Budget...")
     plot_fig6_lora_link_budget(out_dir)
 
-    # Mirror to paper_q1/manuscript/figures for flat standalone compilation
-    import shutil
-    manuscript_fig_dir = REPO_ROOT / "paper_q1" / "manuscript" / "figures"
-    manuscript_fig_dir.mkdir(parents=True, exist_ok=True)
-    for fig_file in out_dir.glob("*.*"):
-        shutil.copy2(fig_file, manuscript_fig_dir / fig_file.name)
-
-    print(f"[OK] All publication figures successfully generated in {out_dir.relative_to(REPO_ROOT)} and mirrored to {manuscript_fig_dir.relative_to(REPO_ROOT)}")
+    print(f"[OK] Figures written to {out_dir.relative_to(REPO_ROOT)}")
     return 0
 
 

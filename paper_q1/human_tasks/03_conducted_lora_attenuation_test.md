@@ -11,7 +11,7 @@
 
 ---
 
-## 1. Objectives & Preregistered Deliverables
+## 1. Objectives
 1. **Measured Sensitivity Threshold ($S_{\text{meas}}$):** Determine the exact conducted RF path loss (dB) where Packet Error Rate (PER) reaches 1% and 10% for:
    - SF7, BW 125 kHz, CR 4/5 (Payload = 36 bytes).
    - SF10, BW 125 kHz, CR 4/5 (Payload = 36 bytes).

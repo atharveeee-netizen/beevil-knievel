@@ -9,7 +9,7 @@
 
 ---
 
-## 1. Objectives & Preregistered Deliverables
+## 1. Objectives
 1. **Sleep Current ($I_{\text{sleep}}$):** Measure average current in System ON sleep (RTC timer running at 32.768 kHz, RAM retained, SX1262 in sleep mode, sensors unpowered or suspended).
 2. **Active Audio & DSP Processing ($I_{\text{active}}, t_{\text{active}}$):** Measure duration and current consumption for:
    - 16 kHz audio capture (2048 samples).

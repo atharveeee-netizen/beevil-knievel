@@ -33,3 +33,10 @@ extern "C" void brood_alarm(const float* x, const float* dt_h, unsigned n, const
 extern "C" void node_alarm_settings(float* p) {
     p[0] = BROOD_SLACK_C; p[1] = BROOD_THRESHOLD_CH; p[2] = 24; p[3] = BROOD_COLD_C; p[4] = BROOD_CLEAR_HOURS;
 }
+#include "../../firmware/lib/bee_node/convert.h"
+extern "C" int shtc3(const uint8_t* r, float* out) { return bee::shtc3_convert(r, out[0], out[1]); }
+extern "C" int fields(float t, float rh, float probe, int* out) {
+    out[0] = bee::temp_field(t); out[1] = bee::humidity_field(rh); out[2] = bee::ds18b20_field(probe); return 0;
+}
+extern "C" unsigned jitter(unsigned period, unsigned r) { return bee::jittered_ms(period, r); }
+extern "C" unsigned bridge(const uint8_t* f, unsigned n, float rssi, uint8_t* out) { return unsigned(bee::bridge_packet(f, n, rssi, out)); }

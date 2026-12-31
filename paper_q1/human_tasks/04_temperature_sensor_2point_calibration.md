@@ -8,7 +8,7 @@
 
 ---
 
-## 1. Objectives & Preregistered Deliverables
+## 1. Objectives
 1. **Zero Point ($0.0^\circ\text{C}$ Ice Bath):** Measure offset $\Delta T_0 = T_{\text{sensor}} - 0.00^\circ\text{C}$ in an insulated distilled ice-water slush bath.
 2. **Warm Point ($35.0^\circ\text{C}$ Broodnest Core Simulant):** Measure offset $\Delta T_{35} = T_{\text{sensor}} - 35.00^\circ\text{C}$ in a stirred, thermally insulated warm water bath held at honeybee brood incubation temperature ($34.5 - 35.5^\circ\text{C}$).
 3. **Linearity & Gain Correction:** Compute gain slope $\alpha$ and bias $\beta$ such that:

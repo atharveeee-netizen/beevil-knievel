@@ -10,7 +10,7 @@ warnings.filterwarnings("ignore")
 R, OUT = sys.argv[1], sys.argv[2]
 plt.rcParams.update({"font.family": "serif", "font.size": 8, "axes.linewidth": 0.6})
 
-df = pd.read_csv(f"{R}/Cloud Model/data/Synthetic_Hive_Parametric_Dataset.csv")
+df = pd.read_csv(f"{R}/paper/analysis/advisory_rf/synthetic_hives.csv")
 F = ["temp_celcius", "audio_peak_hz", "co2_ppm", "weight_kg"]
 names = ["Healthy", "Swarming", "Starvation", "Queenless"]
 X, y = df[F].values, df["label"].values
@@ -26,9 +26,8 @@ res["cv_cm"] = cm.tolist()
 clf.fit(X, y)
 res["importances"] = dict(zip(F, clf.feature_importances_.round(4).tolist()))
 
-# 2) bundled artefact on full data
-m = joblib.load(f"{R}/Cloud Model/cloud_advisor_model.joblib")
-res["bundled_acc_full"] = accuracy_score(y, m.predict(pd.DataFrame(X, columns=F)))
+# 2) the same model fitted and scored on all rows
+res["bundled_acc_full"] = accuracy_score(y, clf.predict(X))
 
 # 3) robustness: train on clean, test on held-out fold with sensor perturbations
 rng = np.random.default_rng(1)

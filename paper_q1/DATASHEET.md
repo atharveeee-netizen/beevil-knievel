@@ -9,7 +9,7 @@
   - **D1 (BeeTogether):** Bricout et al., LAAS-CNRS / Sensors 2024 (DOI: 10.3390/s24186067).
   - **D2 (Zenodo 1321278):** Nolasco & Benetos, Queen Mary University of London / DCASE 2018.
   - **D3 (SBCM):** Yang et al., arXiv:2509.17800 (California apiaries).
-  - **D4 (MSPB):** Multi-Sensor Polish Beehive, *Scientific Data* 2024 (DOI: 10.1038/s41597-024-03695-1).
+  - **D4 (MSPB):** hives in Quebec, Canada, *Scientific Data* 2024 (DOI: 10.1038/s41597-024-03695-1).
 
 ---
 
@@ -24,7 +24,7 @@
   - No-Bee: 0.0 s
 - **Hive Distribution:**
 
-### D4: MSPB (Multi-Sensor Polish Beehive)
+### D4: MSPB (Quebec, Canada)
 - **Task Relevance:** T4 (Winter survival, colony strength, queen cells) & C4 (Page CUSUM thermal baseline calibration).
 - **Hives Monitored:** 53 hives across 2 apiaries.
 - **Total Sensor Telemetry Rows:** 1,836,914 records.

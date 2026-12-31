@@ -1,7 +1,7 @@
 """
 What does a hive microphone add to a thermometer?
 
-Two parts, both on MSPB (Zenodo 11398835) and both written to
+Three parts, all on MSPB (Zenodo 11398835) and all written to
 paper_q1/results/sensor_study.json:
 
   inspections  one row per inspection, five classifiers, whole hives held out
@@ -10,6 +10,7 @@ paper_q1/results/sensor_study.json:
                last round, microphone gain error, and noise in the frame count.
   readings     every stored telemetry row, split at random, then repaired one
                step at a time.
+  levels       day-to-day jumps in the recorded sound level.
 
 Scoring rules
   Macro F1 uses the pooled held-out predictions of one repeat at a cut-off of
@@ -18,7 +19,7 @@ Scoring rules
   same-round AUROC also requires that both come from the same inspection round.
   Intervals resample hives (5000 draws) and condition on the fitted models.
 
-Run:  python -m paper_q1.sensor_study [inspections|readings|all]
+Run:  python -m paper_q1.sensor_study [inspections|readings|levels|all]
 """
 from __future__ import annotations
 
@@ -352,15 +353,38 @@ def run_readings():
     return out
 
 
+# ------------------------------------------------------------------ level steps
+def run_levels(step_db=10.0, max_temp_change=1.0):
+    """Day-to-day jumps in sound level while the brood temperature stays put, 10 June to 20 August."""
+    from paper_q1.features.bands import overall_level
+    from paper_q1.features.mspb_feature_builder import load_readings
+    d, counts = load_readings(RAW)
+    d = d[d.tag_number.isin(pd.read_csv(FEATURES).sensor_tag) & (d["dt"] >= "2020-06-10") & (d["dt"] < "2020-08-21")]
+    d = d.assign(level=overall_level(d[HZ_COLS].to_numpy(float)), day=d["dt"].dt.floor("D"))
+    g = d.groupby(["tag_number", "day"]).agg(level=("level", "median"), temp=("temperature", "median"), n=("level", "size")).reset_index()
+    g = g[g.n >= 24]
+    same = (g.tag_number == g.tag_number.shift()) & (g.day.diff().dt.days == 1)
+    jump = same & (g.level.diff().abs() >= step_db) & (g.temp.diff().abs() < max_temp_change)
+    show = [202062, 202040, 202213]
+    return {"step_db": step_db, "max_temperature_change_c": max_temp_change, "period": ["2020-06-10", "2020-08-20"],
+            "sensors": int(g.tag_number.nunique()), "sensors_with_a_step": int(g[jump].tag_number.nunique()), "steps": int(jump.sum()),
+            "day_pairs": int(same.sum()), "largest_step_db": round(float(g.level.diff().abs()[jump].max()), 1),
+            "telemetry_counts": counts,
+            "traces": {str(t): {"day": g[g.tag_number == t].day.dt.strftime("%Y-%m-%d").tolist(), "level_db": g[g.tag_number == t].level.round(2).tolist(),
+                                "temperature_c": g[g.tag_number == t].temp.round(2).tolist()} for t in show}}
+
+
 def main(argv):
     part = argv[1] if len(argv) > 1 else "all"
-    if part not in ("inspections", "readings", "all"):
+    if part not in ("inspections", "readings", "levels", "all"):
         raise SystemExit(__doc__)
     data = json.loads(OUT.read_text(encoding="utf-8")) if OUT.exists() else {}
     if part in ("inspections", "all"):
         data["inspections"] = run_inspections()
     if part in ("readings", "all"):
         data["readings"] = run_readings()
+    if part in ("levels", "all"):
+        data["levels"] = run_levels()
     import sklearn
     data["versions"] = {"python": sys.version.split()[0], "numpy": np.__version__, "pandas": pd.__version__, "scikit-learn": sklearn.__version__}
     OUT.write_text(json.dumps(data, indent=1, default=str) + "\n", encoding="utf-8")

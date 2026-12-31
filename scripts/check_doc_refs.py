@@ -30,7 +30,7 @@ CHECKED = [
     "paper_q1/manuscript_leakage/submission_package/*.md",
 ]
 # Historical logs record what existed when they were written, so they are not checked.
-SKIP = {"paper_q1/PROGRESS.md", "paper_q1/DECISIONS.md", "paper_q1/AUDIT_FIXES.md", "paper_q1/AUDIT_RESPONSE.md"}
+SKIP = {"paper_q1/PREREGISTRATION.md", "paper_q1/PROGRESS.md", "paper_q1/DECISIONS.md", "paper_q1/AUDIT_FIXES.md", "paper_q1/AUDIT_RESPONSE.md"}
 NOT_OURS = {"pytest", "pip", "venv", "uvicorn", "http", "json", "build", "platformio", "ensurepip"}
 
 MODULE_RE = re.compile(r"python3?\s+-m\s+([A-Za-z0-9_.]+)")
