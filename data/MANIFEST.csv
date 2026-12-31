@@ -1,9 +1,9 @@
 sha256,size_bytes,filename,url,license,download_date,provenance_tag
-b6a0e19e8f3ceb0d9e9154fcd625d13f58fb93c6fe7ffa8e1c8a67836f06b751,63790,raw/mspb/D1_ant.xlsx,https://zenodo.org/api/records/11398835/files/D1_ant.xlsx/content,CC-BY-4.0,2026-10-23,REAL_PUBLIC_DATASET
-de85b3054c953a97e815d5b80ae5f584ce42ee3594ff3081c4abfec7ff06de11,221443058,raw/mspb/D1_sensor_data.csv,https://zenodo.org/api/records/11398835/files/D1_sensor_data.csv/content,CC-BY-4.0,2026-10-23,REAL_PUBLIC_DATASET
-da85d255474e7a75da911040ef6573d67c4b0b3aa78ad790e4e074d1ad49cc91,15744,raw/mspb/D2_ant.xlsx,https://zenodo.org/api/records/11398835/files/D2_ant.xlsx/content,CC-BY-4.0,2026-10-23,REAL_PUBLIC_DATASET
-178baf2e8633113da5de26191f568a8417576a1eccd6b7cb19baaed7277affc8,193083773,raw/mspb/D2_sensor_data.csv,https://zenodo.org/api/records/11398835/files/D2_sensor_data.csv/content,CC-BY-4.0,2026-10-23,REAL_PUBLIC_DATASET
-de300ecf442caa7ab6912b266516c697bc9d03573b952ad132bc4e5a5b3c533d,159316,raw/mspb/README.pdf,https://zenodo.org/api/records/11398835/files/README.pdf/content,CC-BY-4.0,2026-10-23,REAL_PUBLIC_DATASET
+b6a0e19e8f3ceb0d9e9154fcd625d13f58fb93c6fe7ffa8e1c8a67836f06b751,63790,raw/mspb/D1_ant.xlsx,https://zenodo.org/api/records/11398835/files/D1_ant.xlsx/content,CC-BY-NC-4.0,2026-10-23,REAL_PUBLIC_DATASET
+de85b3054c953a97e815d5b80ae5f584ce42ee3594ff3081c4abfec7ff06de11,221443058,raw/mspb/D1_sensor_data.csv,https://zenodo.org/api/records/11398835/files/D1_sensor_data.csv/content,CC-BY-NC-4.0,2026-10-23,REAL_PUBLIC_DATASET
+da85d255474e7a75da911040ef6573d67c4b0b3aa78ad790e4e074d1ad49cc91,15744,raw/mspb/D2_ant.xlsx,https://zenodo.org/api/records/11398835/files/D2_ant.xlsx/content,CC-BY-NC-4.0,2026-10-23,REAL_PUBLIC_DATASET
+178baf2e8633113da5de26191f568a8417576a1eccd6b7cb19baaed7277affc8,193083773,raw/mspb/D2_sensor_data.csv,https://zenodo.org/api/records/11398835/files/D2_sensor_data.csv/content,CC-BY-NC-4.0,2026-10-23,REAL_PUBLIC_DATASET
+de300ecf442caa7ab6912b266516c697bc9d03573b952ad132bc4e5a5b3c533d,159316,raw/mspb/README.pdf,https://zenodo.org/api/records/11398835/files/README.pdf/content,CC-BY-NC-4.0,2026-10-23,REAL_PUBLIC_DATASET
 60f26b2567b8a403827a43abee7e336b7ac65bf5caeab9131e2459500c740752,82,raw/zenodo_1321278/CF001 - Missing Queen - Day -.lab,https://zenodo.org/api/records/1321278/files/CF001%20-%20Missing%20Queen%20-%20Day%20-.lab/content,CC-BY-4.0,2026-10-23,REAL_PUBLIC_DATASET
 9a294423e4ee25b3149dece44d9404ddb5fe2ed942676176ebf34e44e3fdfde4,247012,raw/zenodo_1321278/CF001 - Missing Queen - Day -.mp3,https://zenodo.org/api/records/1321278/files/CF001%20-%20Missing%20Queen%20-%20Day%20-.mp3/content,CC-BY-4.0,2026-10-23,REAL_PUBLIC_DATASET
 9857980274ffedeecfe424bf54234eb9e82572c4de7cfb1c04d094dbba852045,460,raw/zenodo_1321278/CF003 - Active - Day - (214).lab,https://zenodo.org/api/records/1321278/files/CF003%20-%20Active%20-%20Day%20-%20(214).lab/content,CC-BY-4.0,2026-10-23,REAL_PUBLIC_DATASET

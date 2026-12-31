@@ -24,13 +24,12 @@ jobs:
         with:
           python-version: '3.10'
           cache: 'pip'
-          cache-dependency-path: 'requirements.txt'
+          cache-dependency-path: 'requirements-lock.txt'
 
       - name: Install Python Dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install torch --extra-index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements-lock.txt
 
       - name: Repository Hygiene Audit
         run: |
@@ -43,15 +42,21 @@ jobs:
           fi
           echo "✅ Repository hygiene audit passed: No forbidden binaries tracked."
 
+      - name: Fetch pinned DSP sources for the host tests
+        run: bash scripts/fetch_cmsis_dsp.sh
+
       - name: Execute Full Pytest Test Suite
+        env:
+          BEE_REQUIRE_CMSIS: "1"
         run: |
           echo "Running unit and gateway integration tests..."
           pytest tests/ -v
 
-      - name: Execute Cloud Model Demo Benchmark
+      - name: Reproduce host parity and simulation reports
         run: |
-          echo "Verifying Cloud Model Demonstration on Synthetic Fixture..."
-          python "Cloud Model/run_cloud_model_benchmark.py"
+          python scripts/host_parity_report.py
+          python paper/analysis/aloha_sim.py
+          python scripts/auth_budget.py
 
       - name: Execute TinyML Stress Test Benchmark
         run: |
@@ -63,48 +68,31 @@ jobs:
           echo "Verifying paper_q1 smoke verification on offline fixtures..."
           python -m paper_q1.run smoke
 
-  frontend_build_verification:
-    name: Frontend Static Build & Typecheck
+      - name: Frozen folds, simulations and generated files
+        run: |
+          python -m paper_q1.run splits
+          python -m simulation.bench.battery_life
+          python -m simulation.bench.temperature_calibration
+          python -m paper_q1.spec_generator
+          python -c "from paper_q1.sensor_paper import *; import json; d = json.loads(RESULT.read_text()); macros(d); tables(d)"
+          python -m simulation.bench.paper_numbers
+          git diff --exit-code -- firmware/config/beevil_spec_gen.h gateway/beevil_spec.py paper_q1/manuscript/sim_numbers.tex 'paper_q1/manuscript_leakage/*.tex' || { echo "::error::Generated files are stale. Run: python -m paper_q1.run numbers"; exit 1; }
+
+      - name: Documented Commands And Paths Exist
+        run: python scripts/check_doc_refs.py
+
+  firmware_build:
+    name: Firmware compiles for the RAK4631
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js 22.x
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
-          node-version: '22'
-
-      - name: Install Frontend Dependencies
-        working-directory: frontend
-        run: |
-          rm -f package-lock.json
-          npm install --legacy-peer-deps
-
-      - name: Compile Static Production Build
-        working-directory: frontend
-        run: npm run build
-
-  firmware_and_config_integrity:
-    name: Firmware Configuration & Platform Integrity
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-
-      - name: Validate Modular Firmware Configuration Headers
-        run: |
-          echo "Verifying presence of centralized firmware configuration headers..."
-          test -f "firmware/config/hardware_config.h" || { echo "❌ Missing hardware_config.h"; exit 1; }
-          test -f "firmware/config/radio_config.h" || { echo "❌ Missing radio_config.h"; exit 1; }
-          test -f "firmware/config/sensor_config.h" || { echo "❌ Missing sensor_config.h"; exit 1; }
-          test -f "firmware/config/battery_config.h" || { echo "❌ Missing battery_config.h"; exit 1; }
-          test -f "firmware/config/algorithm_config.h" || { echo "❌ Missing algorithm_config.h"; exit 1; }
-          echo "✅ All 5 modular firmware configuration headers verified."
-
-      - name: Validate Hardware Canonical Architecture Document
-        run: |
-          test -f "docs/HARDWARE_ARCHITECTURE.md" || { echo "❌ Missing HARDWARE_ARCHITECTURE.md"; exit 1; }
-          test -f "REPRODUCIBILITY.md" || { echo "❌ Missing REPRODUCIBILITY.md"; exit 1; }
-          test -f "LIMITATIONS.md" || { echo "❌ Missing LIMITATIONS.md"; exit 1; }
-          echo "✅ Architectural and scientific disclosure documents verified."
+          python-version: '3.11'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('platformio.ini') }}
+      - run: pip install platformio
+      - run: bash scripts/fetch_cmsis_dsp.sh
+      - run: pio run -e bench -e field -e field_sound -e receiver

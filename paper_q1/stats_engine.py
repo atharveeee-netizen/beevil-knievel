@@ -1,10 +1,9 @@
 """
-paper_q1.stats_engine: Preregistered statistical significance testing suite.
+paper_q1.stats_engine: Statistical comparison of the benchmark models.
 Implements:
 1. Nadeau-Bengio corrected resampled paired t-test (accounts for CV fold correlation).
 2. Friedman rank sum test across all models.
-3. Nemenyi post-hoc critical difference analysis.
-4. 1,000-sample percentile bootstrap 95% confidence intervals.
+3. 1,000-sample percentile bootstrap 95% confidence intervals.
 Outputs: paper_q1/results/statistical_tests.json
 Provenance Tag: REAL_PUBLIC_DATASET
 """
@@ -116,12 +115,14 @@ def compute_statistics() -> int:
 
     # 3. Nadeau-Bengio Paired Comparisons against Repo Baseline and Floors
     # Assuming 5-fold CV with 80% train, 20% test: n_test / n_train = 0.25
-    n_train_est = int(38432 * 0.8)
-    n_test_est = int(38432 * 0.2)
+    n_train_est, n_test_est = 4, 1  # only the ratio enters the correction
     comparisons = {}
     print("\n--- 3. Nadeau-Bengio Corrected Resampled Paired t-tests ---")
-    reference_models = ["Floor_Majority", "Repo_Heuristic_V1"]
-    candidate_models = ["F0_Logistic_Regression", "F0_Random_Forest", "F0_LightGBM", "F0_MLP", "Literature_MFCC_SVM", "Neural_DS_CNN", "MultiModal_Fusion_Early"]
+    reference_models = ["Floor_Majority", "Temperature_Rule"]
+    candidate_models = ["F0_Logistic_Regression", "F0_Random_Forest", "F0_HistGradientBoosting", "F0_MLP", "SVM_RBF_on_F0", "F0_Deep_MLP", "MultiModal_Fusion_Early"]
+    unknown = [m for m in reference_models + candidate_models if m not in model_bal_accs]
+    if unknown:
+        raise KeyError(f"not in main_results.json: {unknown}")
 
     for ref in reference_models:
         if ref not in model_bal_accs:
@@ -142,12 +143,12 @@ def compute_statistics() -> int:
                 "significant_improvement": significant
             }
             sig_marker = "***" if p_val < 0.001 else ("*" if p_val < 0.05 else "n.s.")
-            print(f"  {cand:<24} vs {ref:<18}: Diff = +{np.mean(diffs)*100:.2f}%, t = {t_stat:.2f}, p = {p_val:.4f} ({sig_marker})")
+            print(f"  {cand:<24} vs {ref:<18}: Diff = {np.mean(diffs)*100:+.2f}%, t = {t_stat:.2f}, p = {p_val:.4f} ({sig_marker})")
 
     # 4. Save statistical analysis JSON
     stats_output = {
         "metadata": {
-            "title": "Beevil Knievel Preregistered Statistical Significance Audit",
+            "title": "Statistical comparison of the benchmark models",
             "provenance": "REAL_PUBLIC_DATASET",
             "folds_evaluated": len(model_bal_accs[model_keys[0]]),
             "correction_method": "Nadeau-Bengio (2003) Resampled t-test + Friedman"

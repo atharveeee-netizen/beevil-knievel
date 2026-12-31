@@ -1,0 +1,54 @@
+{
+  "metadata": {
+    "title": "Row-level leakage test",
+    "provenance": "REAL_PUBLIC_DATASET",
+    "dataset": "MSPB D1",
+    "unit_of_analysis": "telemetry row",
+    "transform": "eight relative bands, gain invariant",
+    "max_rows_per_window": 300,
+    "n_rows": 86015,
+    "n_hives": 53,
+    "seeds": [
+      0
+    ],
+    "cv": "5-fold stratified group (hive)"
+  },
+  "results": {
+    "P0|LogisticRegression": {
+      "macro_f1": 0.714442953600243,
+      "balanced_accuracy": 0.729916771765177,
+      "auroc": 0.8003594950481392,
+      "n": 86015
+    },
+    "P0|RandomForest": {
+      "macro_f1": 0.7878591748616192,
+      "balanced_accuracy": 0.7892952480248697,
+      "auroc": 0.8765787841935032,
+      "n": 86015
+    },
+    "P0|HistGradientBoosting": {
+      "macro_f1": 0.7570862832929393,
+      "balanced_accuracy": 0.7706484160602787,
+      "auroc": 0.8544398748328513,
+      "n": 86015
+    },
+    "P2|LogisticRegression": {
+      "macro_f1": 0.7106624471025992,
+      "balanced_accuracy": 0.7259624326009688,
+      "auroc": 0.7945222684460114,
+      "n": 86015
+    },
+    "P2|RandomForest": {
+      "macro_f1": 0.7153605692177814,
+      "balanced_accuracy": 0.7167191656285574,
+      "auroc": 0.7830040870902508,
+      "n": 86015
+    },
+    "P2|HistGradientBoosting": {
+      "macro_f1": 0.7135709889745179,
+      "balanced_accuracy": 0.7249865346737897,
+      "auroc": 0.7933414451128453,
+      "n": 86015
+    }
+  }
+}

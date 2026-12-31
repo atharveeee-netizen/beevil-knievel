@@ -81,7 +81,10 @@
 // ----------------------------------------------------------------------------
 // AUDIO SAMPLING & ACOUSTIC DSP (INMP441 / CMSIS-DSP FFT)
 // ----------------------------------------------------------------------------
-#define AUDIO_SAMPLE_RATE_HZ          16000    // 16 kHz audio sampling rate (Nyquist: 8 kHz)
-#define AUDIO_FFT_POINTS              128      // 128-point Real FFT via ARM CMSIS-DSP
+// Capture rate, decimation and FFT length come from spec/beevil_spec.yaml through
+// beevil_spec_gen.h (16 kHz, by 4, 512 points), so firmware and analysis cannot differ.
+#include "beevil_spec_gen.h"
+#define AUDIO_SAMPLE_RATE_HZ          BEEVIL_DSP_CAPTURE_FS
+#define AUDIO_FFT_POINTS              BEEVIL_DSP_FFT_POINTS
 
 #endif // BEEVIL_SENSOR_CONFIG_H

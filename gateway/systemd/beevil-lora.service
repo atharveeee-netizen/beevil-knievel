@@ -6,8 +6,9 @@ Requires=beevil-gateway.service
 [Service]
 Type=simple
 User=pi
-WorkingDirectory=/home/pi/beevil-knievel/gateway
-ExecStart=/home/pi/beevil-knievel/venv/bin/python lora_receiver.py
+WorkingDirectory=/home/pi/beevil-knievel
+EnvironmentFile=/etc/beevil/gateway.env
+ExecStart=/home/pi/beevil-knievel/venv/bin/python -m gateway.lora_receiver
 Restart=always
 RestartSec=5
 StandardOutput=journal

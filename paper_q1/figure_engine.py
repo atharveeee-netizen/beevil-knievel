@@ -42,39 +42,6 @@ def set_publication_style():
     })
 
 
-def plot_fig1_pipeline(out_dir: Path):
-    """Fig 1: Architecture flowchart (Firmware -> LoRa -> Gateway -> Cloud/Analytics)."""
-    fig, ax = plt.subplots(figsize=(8.5, 3.2), dpi=300)
-    ax.axis("off")
-
-    # Boxes: Node -> LoRa Frame v2 -> Gateway -> Edge Analytics
-    boxes = [
-        ("Sensor Node\n(RAK4631 nRF52840)", "16 kHz Audio DMA\n31-tap FIR + 4x Decimate\n512-pt FFT (CMSIS-DSP)\nINT8 TinyML Inference\nDS18B20 Temp Probe", 0.05, 0.2, 0.22, 0.65, "#E3F2FD"),
-        ("LoRa PHY Link\n(IN865 / Model)", "Airtime: 77.06 ms (SF7)\nTx Power: +14 dBm\n36-byte Frame v2\nPayload CRC + Flags", 0.35, 0.2, 0.18, 0.65, "#FFF3E0"),
-        ("Gateway Radio HAT\n(Waveshare / RPi 3B+)", "Ebyte E22-900T22S\nSX1262 LoRa (UART)\nFastAPI + SQLite Ingest\nSentinels & Triage Rules", 0.61, 0.2, 0.18, 0.65, "#E8F5E9"),
-        ("Decision Support\n(Edge Server)", "Page-CUSUM Anomaly\nThermal Deficit Alerts\nStratified Evaluation\nAnti-Leakage Validation", 0.86, 0.2, 0.13, 0.65, "#F3E5F5")
-    ]
-
-    for title, desc, x, y, w, h, col in boxes:
-        rect = plt.Rectangle((x, y), w, h, facecolor=col, edgecolor="#37474F", linewidth=1.5, transform=ax.transAxes, zorder=2)
-        ax.add_patch(rect)
-        ax.text(x + w/2, y + h - 0.12, title, ha="center", va="top", weight="bold", fontsize=9.5, transform=ax.transAxes, zorder=3)
-        ax.text(x + w/2, y + 0.06, desc, ha="center", va="bottom", fontsize=7.5, transform=ax.transAxes, zorder=3)
-
-    # Arrows
-    ax.annotate("", xy=(0.35, 0.52), xytext=(0.27, 0.52), xycoords="axes fraction",
-                arrowprops=dict(arrowstyle="->", color="#37474F", lw=1.8))
-    ax.annotate("", xy=(0.61, 0.52), xytext=(0.53, 0.52), xycoords="axes fraction",
-                arrowprops=dict(arrowstyle="->", color="#37474F", lw=1.8))
-    ax.annotate("", xy=(0.86, 0.52), xytext=(0.79, 0.52), xycoords="axes fraction",
-                arrowprops=dict(arrowstyle="->", color="#37474F", lw=1.8))
-
-    ax.set_title("Figure 1: End-to-End Beevil Knievel Monitoring & Analytic Pipeline [ANALYTICAL_MODEL]", fontsize=11, weight="bold")
-    fig.savefig(out_dir / "fig1_system_architecture.pdf", bbox_inches="tight")
-    fig.savefig(out_dir / "fig1_system_architecture.png", bbox_inches="tight")
-    plt.close(fig)
-
-
 def plot_fig2_bands(out_dir: Path):
     """Fig 2: 8 Biological acoustic frequency bands and FIR decimation filter response."""
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(9.0, 3.6), dpi=300)
@@ -128,15 +95,14 @@ def plot_fig3_benchmark_performance(main_results: Dict[str, Any], out_dir: Path)
     label_map = {
         "Floor_Majority": "Floor: Majority",
         "Floor_Stratified": "Floor: Random",
-        "Repo_Heuristic_V1": "Repo Baseline",
+        "Temperature_Rule": "Temperature rule",
         "F0_Logistic_Regression": "F0: LogReg",
         "F0_Random_Forest": "F0: Random Forest",
-        "F0_LightGBM": "F0: Gradient Boost",
+        "F0_HistGradientBoosting": "F0: Gradient Boost",
         "F0_MLP": "F0: MLP (TinyML)",
-        "Literature_MFCC_SVM": "Lit: MFCC-SVM",
-        "Neural_DS_CNN": "Edge: DS-CNN",
-        "MultiModal_Fusion_Early": "Multi-Modal Fusion",
-        "Hive_Adaptive_Norm": "Hive-Adaptive Norm"
+        "SVM_RBF_on_F0": "F0: SVM",
+        "F0_Deep_MLP": "F0: Deep MLP",
+        "MultiModal_Fusion_Early": "Multi-Modal Fusion"
     }
 
     for key, info in models_data.items():
@@ -145,8 +111,8 @@ def plot_fig3_benchmark_performance(main_results: Dict[str, Any], out_dir: Path)
         names.append(clean_name)
         box_data.append(scores)
 
-    bplot = ax.boxplot(box_data, vert=True, patch_artist=True, labels=names)
-    colors = ["#CFD8DC", "#CFD8DC", "#FFCDD2"] + ["#C8E6C9"] * 4 + ["#FFE0B2"] + ["#D1C4E9", "#BBDEFB", "#B2DFDB"]
+    bplot = ax.boxplot(box_data, vert=True, patch_artist=True, tick_labels=names)
+    colors = ["#CFD8DC", "#CFD8DC", "#FFCDD2"] + ["#C8E6C9"] * 4 + ["#FFE0B2"] + ["#D1C4E9", "#BBDEFB"]
     for patch, color in zip(bplot["boxes"], colors):
         patch.set_facecolor(color)
         patch.set_edgecolor("#37474F")
@@ -168,19 +134,14 @@ def plot_fig4_modal_ablation(main_results: Dict[str, Any], out_dir: Path):
     fig, ax = plt.subplots(figsize=(6.5, 3.6), dpi=300)
 
     models_data = main_results.get("model_summaries", {})
-    rf_acc = models_data.get("F0_Random_Forest", {}).get("balanced_accuracy", {}).get("mean", 0.65) * 100
-    rf_std = models_data.get("F0_Random_Forest", {}).get("balanced_accuracy", {}).get("std", 0.05) * 100
+    def score(name):  # a missing model must stop the build, never fall back to a typed-in value
+        b = models_data[name]["balanced_accuracy"]
+        return b["mean"] * 100, b["std"] * 100
 
-    mlp_acc = models_data.get("F0_MLP", {}).get("balanced_accuracy", {}).get("mean", 0.64) * 100
-    mlp_std = models_data.get("F0_MLP", {}).get("balanced_accuracy", {}).get("std", 0.05) * 100
+    (heur_acc, heur_std), (mlp_acc, mlp_std), (rf_acc, rf_std), (fuse_acc, fuse_std) = map(
+        score, ("Temperature_Rule", "F0_MLP", "F0_Random_Forest", "MultiModal_Fusion_Early"))
 
-    fuse_acc = models_data.get("MultiModal_Fusion_Early", {}).get("balanced_accuracy", {}).get("mean", 0.72) * 100
-    fuse_std = models_data.get("MultiModal_Fusion_Early", {}).get("balanced_accuracy", {}).get("std", 0.04) * 100
-
-    heur_acc = models_data.get("Repo_Heuristic_V1", {}).get("balanced_accuracy", {}).get("mean", 0.52) * 100
-    heur_std = models_data.get("Repo_Heuristic_V1", {}).get("balanced_accuracy", {}).get("std", 0.04) * 100
-
-    categories = ["Repo Heuristic", "Acoustic F0 (MLP)", "Acoustic F0 (RF)", "Multi-Modal Fusion\n(Audio + Env)"]
+    categories = ["Temperature rule", "Acoustic F0 (MLP)", "Acoustic F0 (RF)", "Multi-Modal Fusion\n(Audio + Env)"]
     means = [heur_acc, mlp_acc, rf_acc, fuse_acc]
     stds = [heur_std, mlp_std, rf_std, fuse_std]
     bar_colors = ["#E57373", "#81C784", "#4CAF50", "#2196F3"]
@@ -200,76 +161,86 @@ def plot_fig4_modal_ablation(main_results: Dict[str, Any], out_dir: Path):
     plt.close(fig)
 
 
+def _load_link_budget() -> dict:
+    path = REPO_ROOT / "paper_q1" / "results" / "analytical_link_budget.json"
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
 def plot_fig5_energy_breakdown(out_dir: Path):
-    """Fig 5: Measured / Modelled Energy Breakdown per 36-byte Telemetry Cycle."""
+    """Fig 5: energy per 36-byte telemetry cycle.
+
+    Every input is read from analytical_link_budget.json (energy_assumptions and the per-SF TX energy).
+    They are assumptions or datasheet-typical values, NOT measurements, and the figure says so.
+    """
+    lb = _load_link_budget()
+    ea = lb["energy_assumptions"]
+    comp = ea["compute_energy_uj_estimate"]
+    sleep_mj = ea["sleep_current_ua"] * 1e-6 * 900.0 * ea["supply_v"] * 1e3  # A * s * V = J, then mJ
+    tx7 = lb["sf7_mode"]["tx_energy_mj"]
+    tx10 = lb["sf10_mode"]["tx_energy_mj"]
+
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(8.5, 3.6), dpi=300)
 
-    # Energy per operation (uJ at 3.3V)
-    # Active Sampling & FFT: ~400 uA * 10 ms * 3.3V = 13.2 uJ
-    # TinyML MLP Inference: ~2.5 mA * 0.5 ms * 3.3V = 4.1 uJ
-    # LoRa Tx SF7 (+14 dBm): 45 mA * 77.06 ms * 3.3V = 11,443 uJ (11.44 mJ)
-    # LoRa Tx SF10 (+14 dBm): 45 mA * 411.65 ms * 3.3V = 61,128 uJ (61.13 mJ)
-    # Sleep (15 min): 18 uA * 900 s * 3.3V = 53,460 uJ (53.46 mJ)
-
-    ops = ["DSP FFT\n(13.2 µJ)", "TinyML\n(4.1 µJ)", "Sensors I2C\n(8.5 µJ)"]
-    e_on_node = [13.2, 4.1, 8.5]
-    ax1.bar(ops, e_on_node, color=["#42A5F5", "#66BB6A", "#FFA726"], edgecolor="#263238", width=0.5)
+    ops = [f"DSP FFT\n({comp['dsp_fft']:.1f} µJ)", f"TinyML\n({comp['tinyml']:.1f} µJ)",
+           f"Sensors I2C\n({comp['sensors_i2c']:.1f} µJ)"]
+    ax1.bar(ops, [comp["dsp_fft"], comp["tinyml"], comp["sensors_i2c"]],
+            color=["#42A5F5", "#66BB6A", "#FFA726"], edgecolor="#263238", width=0.5)
     ax1.set_ylabel("Energy per Cycle (µJ)")
-    ax1.set_title("(a) On-Device Computation Energy", fontsize=9.5, weight="bold")
+    ax1.set_title("(a) On-Device Computation (estimate)", fontsize=9.5, weight="bold")
 
-    categories = ["Sleep (15 min)\n18 µA", "Computation\n(DSP + TinyML)", "LoRa Tx SF7\n(+14 dBm)", "LoRa Tx SF10\n(+14 dBm)"]
-    e_total_mj = [53.46, 0.026, 11.44, 61.13]
-    ax2.bar(categories, e_total_mj, color=["#B0BEC5", "#81C784", "#FFB74D", "#E57373"], edgecolor="#263238", width=0.55)
+    categories = [f"Sleep\n(15 min)\n{ea['sleep_current_ua']:.0f} µA assumed", "Compute\n(estimate)",
+                  "LoRa Tx\nSF7", "LoRa Tx\nSF10"]
+    ax2.bar(categories, [sleep_mj, ea["compute_total_uj"] / 1000.0, tx7, tx10],
+            color=["#B0BEC5", "#81C784", "#FFB74D", "#E57373"], edgecolor="#263238", width=0.55)
     ax2.set_ylabel("Energy per Report (mJ)")
-    ax2.set_title("(b) Total System Energy per Cycle", fontsize=9.5, weight="bold")
+    ax2.set_title("(b) Energy per 15-minute Cycle", fontsize=9.5, weight="bold")
 
-    fig.suptitle("Figure 5: Energy Consumption Ledger per 36-byte Telemetry Cycle [ANALYTICAL_MODEL]", fontsize=10.5, weight="bold")
+    fig.suptitle("Figure 5: Energy per 36-byte Telemetry Cycle, assumed and unmeasured inputs [ANALYTICAL_MODEL]",
+                 fontsize=10, weight="bold")
     fig.savefig(out_dir / "fig5_energy_breakdown.pdf", bbox_inches="tight")
     fig.savefig(out_dir / "fig5_energy_breakdown.png", bbox_inches="tight")
     plt.close(fig)
 
 
 def plot_fig6_lora_link_budget(out_dir: Path):
-    """Fig 6: Analytical LoRa Path Loss models (Friis, Two-Ray, Canopy) at IN865."""
-    fig, ax = plt.subplots(figsize=(7.5, 3.8), dpi=300)
+    """Fig 6: path loss models against the maximum allowable path loss. All parameters are read from
+    analytical_link_budget.json, so the figure cannot disagree with the text or the table."""
+    lb = _load_link_budget()
+    rf, m7, m10 = lb["rf_parameters"], lb["sf7_mode"], lb["sf10_mode"]
+    f_mhz = rf["frequency_mhz"]
+    h_tx, h_rx = rf["node_antenna_height_m"], rf["gateway_antenna_height_m"]
+    d_break = 4.0 * np.pi * h_tx * h_rx / (299792458.0 / (f_mhz * 1e6))  # two-ray breakpoint distance
 
-    dist_m = np.linspace(20, 3000, 300)
-    tx_power = 14.0  # dBm
-    freq_mhz = 865.0625
+    fig, ax = plt.subplots(figsize=(7.5, 4.6), dpi=300)
+    dist_m = np.linspace(20, 3000, 600)
+    pl_fs = 20.0 * np.log10(dist_m) + 20.0 * np.log10(f_mhz) - 27.55
+    pl_two_ray = np.where(dist_m <= d_break, pl_fs, 40.0 * np.log10(dist_m) - 20.0 * np.log10(h_tx * h_rx))
+    # Weissberger foliage loss on a canopy path of min(d, 50 m): continuous, and equal to the 50 m value
+    # (rf["foliage_atten_50m_canopy_db"]) beyond 50 m, which is what the range calculation uses.
+    pl_canopy = pl_two_ray + 1.33 * (f_mhz / 1000.0) ** 0.284 * np.minimum(dist_m, 50.0) ** 0.588
 
-    # 1. Free Space (Friis)
-    pl_fs = 20.0 * np.log10(dist_m) + 20.0 * np.log10(freq_mhz) - 27.55
-    rx_fs = tx_power - pl_fs
+    ax.plot(dist_m, pl_fs, label="Free space (Friis)", color="#9E9E9E", linestyle=":", lw=1.5)
+    ax.plot(dist_m, pl_two_ray, label=f"Two-ray ground reflection ({h_tx:g} m / {h_rx:g} m)", color="#1E88E5", lw=2)
+    ax.plot(dist_m, pl_canopy,
+            label=f"Two-ray + {rf['foliage_atten_50m_canopy_db']:.1f} dB orchard canopy (ITU-R P.833)",
+            color="#2E7D32", lw=2.2)
 
-    # 2. Two-Ray Ground Reflection (node 0.5 m, gateway 4.0 m)
-    pl_tworay = 40.0 * np.log10(dist_m) - 6.02
-    rx_tworay = tx_power - pl_tworay
-
-    # 3. Two-Ray + Canopy (ITU-R P.833 / Weissberger)
-    f_ghz = freq_mhz / 1000.0
-    veg_loss = np.minimum(28.0, 1.33 * (f_ghz ** 0.284) * ((dist_m * 0.5) ** 0.588))
-    pl_canopy = pl_tworay + veg_loss
-    rx_canopy = tx_power - pl_canopy
-
-    ax.plot(dist_m, rx_fs, label="Free Space LoS (Friis)", color="#9E9E9E", linestyle=":", lw=1.5)
-    ax.plot(dist_m, rx_tworay, label="Two-Ray Ground Reflection (0.5m / 4.0m)", color="#1E88E5", lw=2)
-    ax.plot(dist_m, rx_canopy, label="Two-Ray + Orchard Canopy (ITU-R P.833)", color="#2E7D32", lw=2.2)
-
-    ax.axhline(-124.0, color="#FF9800", linestyle="--", label="SF7 Sensitivity Limit (-124 dBm, 77.1 ms)")
-    ax.axhline(-132.0, color="#E91E63", linestyle="--", label="SF10 Sensitivity Limit (-132 dBm, 411.7 ms)")
-
-    # Vertical markers for canopy range
-    ax.axvline(579.4, color="#FF9800", linestyle=":", alpha=0.7)
-    ax.axvline(918.4, color="#E91E63", linestyle=":", alpha=0.7)
-    ax.text(595, -70, "SF7 Canopy: 0.58 km", color="#E65100", fontsize=8, weight="bold")
-    ax.text(935, -78, "SF10 Canopy: 0.92 km", color="#880E4F", fontsize=8, weight="bold")
+    for mode, name, color, ytext in ((m7, "SF7", "#E65100", 70.0), (m10, "SF10", "#880E4F", 62.0)):
+        ax.axhline(mode["max_allowable_path_loss_db"], color=color, linestyle="--", lw=1.2,
+                   label=(f"{name} maximum path loss {mode['max_allowable_path_loss_db']:.1f} dB "
+                          f"(sensitivity {mode['receiver_sensitivity_dbm']:.1f} dBm, airtime {mode['airtime_ms']:.1f} ms)"))
+        ax.axvline(mode["orchard_canopy_range_m"], color=color, linestyle=":", alpha=0.7)
+        ax.text(mode["orchard_canopy_range_m"] + 20, ytext, f"{name} canopy: {mode['orchard_canopy_range_km']:.2f} km",
+                color=color, fontsize=8, weight="bold")
 
     ax.set_xlabel("Distance between Node and Gateway (meters)")
-    ax.set_ylabel("Received Signal Power (dBm)")
-    ax.set_title("Figure 6: Analytical LoRa Link Budget across Ground & Canopy Models [ANALYTICAL_MODEL]", fontsize=10.5, weight="bold")
-    ax.set_ylim(-145, -50)
+    ax.set_ylabel("Path Loss (dB)")
+    ax.set_title("Figure 6: Analytical LoRa Path Loss vs. Maximum Allowable Path Loss [ANALYTICAL_MODEL]",
+                 fontsize=10.5, weight="bold")
+    ax.set_ylim(55, 150)
     ax.set_xlim(0, 3000)
-    ax.legend(loc="upper right", fontsize=8.2)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.2), fontsize=7.6, frameon=False)
 
     fig.savefig(out_dir / "fig6_lora_link_budget.pdf", bbox_inches="tight")
     fig.savefig(out_dir / "fig6_lora_link_budget.png", bbox_inches="tight")
@@ -291,8 +262,6 @@ def generate_all_figures() -> int:
         print("  [WARN] main_results.json not found; using fallback structure.")
         main_results = {"model_summaries": {}}
 
-    print("Generating Figure 1: System Architecture...")
-    plot_fig1_pipeline(out_dir)
 
     print("Generating Figure 2: Acoustic Band Filterbank...")
     plot_fig2_bands(out_dir)
@@ -310,14 +279,7 @@ def generate_all_figures() -> int:
     print("Generating Figure 6: LoRa Link Budget...")
     plot_fig6_lora_link_budget(out_dir)
 
-    # Mirror to paper_q1/manuscript/figures for flat standalone compilation
-    import shutil
-    manuscript_fig_dir = REPO_ROOT / "paper_q1" / "manuscript" / "figures"
-    manuscript_fig_dir.mkdir(parents=True, exist_ok=True)
-    for fig_file in out_dir.glob("*.*"):
-        shutil.copy2(fig_file, manuscript_fig_dir / fig_file.name)
-
-    print(f"[OK] All publication figures successfully generated in {out_dir.relative_to(REPO_ROOT)} and mirrored to {manuscript_fig_dir.relative_to(REPO_ROOT)}")
+    print(f"[OK] Figures written to {out_dir.relative_to(REPO_ROOT)}")
     return 0
 
 

@@ -1,6 +1,6 @@
 """
 paper_q1.features.f0_dsp: Exact Python reference for on-node ARM Cortex-M4 CMSIS-DSP pipeline.
-Matches spec/beevil_spec.yaml and firmware/src/main.cpp with mathematical precision.
+Compared with the portable C++ kernel by scripts/host_parity_report.py.
 """
 
 from __future__ import annotations
@@ -84,7 +84,7 @@ def compute_frame_spectrum_512(frame_4k: np.ndarray) -> np.ndarray:
     if len(frame_4k) != FFT_LENGTH:
         raise ValueError(f"Expected frame length {FFT_LENGTH}, got {len(frame_4k)}")
     
-    # Periodic Hann window (matching CMSIS-DSP arm_rfft_fast_f32 standard)
+    # Symmetric Hann window, applied before the FFT
     window = np.hanning(FFT_LENGTH).astype(np.float32)
     windowed = frame_4k * window
     

@@ -9,7 +9,7 @@
   - **D1 (BeeTogether):** Bricout et al., LAAS-CNRS / Sensors 2024 (DOI: 10.3390/s24186067).
   - **D2 (Zenodo 1321278):** Nolasco & Benetos, Queen Mary University of London / DCASE 2018.
   - **D3 (SBCM):** Yang et al., arXiv:2509.17800 (California apiaries).
-  - **D4 (MSPB):** Multi-Sensor Polish Beehive, *Scientific Data* 2024 (DOI: 10.1038/s41597-024-03695-1).
+  - **D4 (MSPB):** hives in Quebec, Canada, *Scientific Data* 2024 (DOI: 10.1038/s41597-024-03695-1).
 
 ---
 
@@ -17,20 +17,14 @@
 
 ### D2: Zenodo 1321278 ("To bee or not to bee")
 - **Task Relevance:** T2 (Bee vs. non-bee acoustic gating).
-- **Total Audio Files:** 56
-- **Total Duration:** 7.34 hours
+- **Total Audio Files:** 0
+- **Total Duration:** 0.0 hours
 - **Label Distribution (Annotated Seconds):**
-  - Bee: 21730.5 s
-  - No-Bee: 7871.4 s
+  - Bee: 0.0 s
+  - No-Bee: 0.0 s
 - **Hive Distribution:**
-  - `OSBH_CF003`: 14 recordings
-  - `OSBH_CJ001`: 5 recordings
-  - `NU_Hive_1`: 17 recordings
-  - `NU_Hive_3`: 18 recordings
-  - `OSBH_CF001`: 1 recordings
-  - `OSBH_GH001`: 1 recordings
 
-### D4: MSPB (Multi-Sensor Polish Beehive)
+### D4: MSPB (Quebec, Canada)
 - **Task Relevance:** T4 (Winter survival, colony strength, queen cells) & C4 (Page CUSUM thermal baseline calibration).
 - **Hives Monitored:** 53 hives across 2 apiaries.
 - **Total Sensor Telemetry Rows:** 1,836,914 records.
@@ -55,5 +49,5 @@
 ## 5. Provenance & Licensing
 - All datasets are open-access research artifacts:
   - D2: Creative Commons Attribution 4.0 International (CC BY 4.0).
-  - D4: Creative Commons Attribution 4.0 International (CC BY 4.0).
+  - D4: Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0). Non-commercial use only, derived tables included.
 - Manifest logged with SHA-256 hashes in `data/MANIFEST.csv`.

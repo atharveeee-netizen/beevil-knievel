@@ -1,11 +1,14 @@
 # Protocol HT-04: Temperature Sensor Two-Point Bench Calibration
+
+> **Status (2026-11-15): tooling incomplete.** `paper_q1.bench_tools.log_calibration_run` does not exist yet (`parse_temp_cal` does). `firmware/src/main.cpp` currently reads only the TMP117 and the MCU die temperature; DS18B20 and SHTC3 reads are not implemented, so those sensors cannot be calibrated until they are.
+
 **Provenance Tag:** `REAL_BENCH_MEASUREMENT`  
 **Target Sensors:** DS18B20 1-Wire probe (in-hive broodnest probe), Sensirion SHTC3 (ambient internal relative humidity/temperature), RAK4631 internal MCU die temperature sensor.  
 **Reference Instrument:** Calibrated NIST-traceable reference thermometer (or precision RTD Pt100 / ASTM mercury standard thermometer $\pm 0.05^\circ\text{C}$).  
 
 ---
 
-## 1. Objectives & Preregistered Deliverables
+## 1. Objectives
 1. **Zero Point ($0.0^\circ\text{C}$ Ice Bath):** Measure offset $\Delta T_0 = T_{\text{sensor}} - 0.00^\circ\text{C}$ in an insulated distilled ice-water slush bath.
 2. **Warm Point ($35.0^\circ\text{C}$ Broodnest Core Simulant):** Measure offset $\Delta T_{35} = T_{\text{sensor}} - 35.00^\circ\text{C}$ in a stirred, thermally insulated warm water bath held at honeybee brood incubation temperature ($34.5 - 35.5^\circ\text{C}$).
 3. **Linearity & Gain Correction:** Compute gain slope $\alpha$ and bias $\beta$ such that:

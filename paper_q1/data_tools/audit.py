@@ -146,7 +146,7 @@ def audit_zenodo_1321278(zenodo_dir: Path) -> Dict[str, Any]:
 
 
 def audit_mspb(mspb_dir: Path) -> Dict[str, Any]:
-    """Audit Multi-Sensor Polish Beehive (MSPB) dataset (D4)."""
+    """Audit the MSPB dataset (D4): Zhu et al., Scientific Data 11, 860 (2024), Quebec, Canada."""
     info: Dict[str, Any] = {
         "dataset_id": "D4",
         "name": "MSPB: a longitudinal multi-sensor dataset with phenotypic trait measurements from honey bees",
@@ -326,7 +326,7 @@ def generate_datasheet_markdown(audit_results: Dict[str, Any]) -> str:
   - **D1 (BeeTogether):** Bricout et al., LAAS-CNRS / Sensors 2024 (DOI: 10.3390/s24186067).
   - **D2 (Zenodo 1321278):** Nolasco & Benetos, Queen Mary University of London / DCASE 2018.
   - **D3 (SBCM):** Yang et al., arXiv:2509.17800 (California apiaries).
-  - **D4 (MSPB):** Multi-Sensor Polish Beehive, *Scientific Data* 2024 (DOI: 10.1038/s41597-024-03695-1).
+  - **D4 (MSPB):** hives in Quebec, Canada, *Scientific Data* 2024 (DOI: 10.1038/s41597-024-03695-1).
 
 ---
 
@@ -345,7 +345,7 @@ def generate_datasheet_markdown(audit_results: Dict[str, Any]) -> str:
         md += f"  - `{hive}`: {cnt} recordings\n"
 
     md += f"""
-### D4: MSPB (Multi-Sensor Polish Beehive)
+### D4: MSPB (Quebec, Canada)
 - **Task Relevance:** T4 (Winter survival, colony strength, queen cells) & C4 (Page CUSUM thermal baseline calibration).
 - **Hives Monitored:** {audit_results.get('d4_mspb', {}).get('hives_count', 53)} hives across 2 apiaries.
 - **Total Sensor Telemetry Rows:** {audit_results.get('d4_mspb', {}).get('total_sensor_records', 0):,} records.
@@ -370,7 +370,7 @@ def generate_datasheet_markdown(audit_results: Dict[str, Any]) -> str:
 ## 5. Provenance & Licensing
 - All datasets are open-access research artifacts:
   - D2: Creative Commons Attribution 4.0 International (CC BY 4.0).
-  - D4: Creative Commons Attribution 4.0 International (CC BY 4.0).
+  - D4: Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0). Non-commercial use only, derived tables included.
 - Manifest logged with SHA-256 hashes in `data/MANIFEST.csv`.
 """
     return md
@@ -379,10 +379,16 @@ def generate_datasheet_markdown(audit_results: Dict[str, Any]) -> str:
 def run_full_data_audit(data_dir: Path, results_dir: Path) -> int:
     """Execute complete audit, write JSON results and DATASHEET.md."""
     print("=== [paper_q1] Forensic Data Audit & Confound Analysis ===")
-    results_dir.mkdir(parents=True, exist_ok=True)
-
     zenodo_dir = data_dir / "raw" / "zenodo_1321278"
     mspb_dir = data_dir / "raw" / "mspb"
+    # Without the raw files every count would be zero. Stop instead of overwriting good results.
+    missing = [n for n in ("D1_sensor_data.csv", "D2_sensor_data.csv", "D1_ant.xlsx", "D2_ant.xlsx")
+               if not (mspb_dir / n).exists()]
+    if missing:
+        print(f"  [ERROR] Missing in {mspb_dir}: {', '.join(missing)}")
+        print("  Nothing was written. Run: python -m paper_q1.data_tools.download_mspb")
+        return 1
+    results_dir.mkdir(parents=True, exist_ok=True)
 
     print("  [1/4] Auditing Zenodo 1321278 (D2)...")
     d2_audit = audit_zenodo_1321278(zenodo_dir)
@@ -398,9 +404,8 @@ def run_full_data_audit(data_dir: Path, results_dir: Path) -> int:
     audit_summary = {
         "timestamp": os.getenv("AUDIT_TIMESTAMP", "2026-10-23"),
         "summary": {
-            "total_records": d4_audit.get("total_sensor_records", 1836914),
-            "total_hives": d4_audit.get("hives_count", 53),
-            "target_pos_pct": 62.58,
+            "total_records": d4_audit["total_sensor_records"],
+            "total_hives": d4_audit["hives_count"],
         },
         "d2_zenodo": d2_audit,
         "d4_mspb": d4_audit,

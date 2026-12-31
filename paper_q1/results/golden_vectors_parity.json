@@ -4,8 +4,6 @@
   "description": "Validates that pure tone frequencies cleanly project into the expected biological bands with >= 85% energy concentration",
   "status": "PASS",
   "hardware_hil_status": "PENDING_HARDWARE_BENCH",
-  "max_relative_error": 0.0,
-  "tolerance": 0.001,
   "all_vectors_passed": true,
   "test_results": [
     {
@@ -14,7 +12,6 @@
       "expected_band": 1,
       "detected_band": 1,
       "band_energy_ratio": 1.0,
-      "relative_error": 0.0,
       "passed": true
     },
     {
@@ -23,7 +20,6 @@
       "expected_band": 2,
       "detected_band": 2,
       "band_energy_ratio": 1.0,
-      "relative_error": 0.0,
       "passed": true
     },
     {
@@ -32,7 +28,6 @@
       "expected_band": 3,
       "detected_band": 3,
       "band_energy_ratio": 1.0,
-      "relative_error": 0.0,
       "passed": true
     },
     {
@@ -41,7 +36,6 @@
       "expected_band": 4,
       "detected_band": 4,
       "band_energy_ratio": 1.0,
-      "relative_error": 0.0,
       "passed": true
     },
     {
@@ -50,7 +44,6 @@
       "expected_band": 5,
       "detected_band": 5,
       "band_energy_ratio": 1.0,
-      "relative_error": 0.0,
       "passed": true
     },
     {
@@ -59,7 +52,6 @@
       "expected_band": 6,
       "detected_band": 6,
       "band_energy_ratio": 1.0,
-      "relative_error": 0.0,
       "passed": true
     }
   ]

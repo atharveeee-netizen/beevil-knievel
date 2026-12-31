@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use this software or benchmark artifacts, please cite it as below."
-title: "Beevil Knievel: Precision Apiculture Cyber-Physical Monitoring and Honeybee Acoustic Leakage Benchmark"
+title: "Beevil Knievel: Honey bee colony monitoring and a study of what a hive microphone adds"
 authors:
   - family-names: "Dahima"
     given-names: "Atharve"
@@ -10,11 +10,10 @@ authors:
     affiliation: "School of Applied Sciences, Engineering and Technology (SASET), Rashtriya Raksha University"
   - family-names: "Sharma"
     given-names: "Vishal"
-version: "2.2.0"
-date-released: "2026-11-12"
+version: "2.3.0"
+date-released: "2026-12-31"
 url: "https://github.com/atharveeee-netizen/beevil-knievel"
 repository-code: "https://github.com/atharveeee-netizen/beevil-knievel"
-license: "MIT"
 keywords:
   - "precision apiculture"
   - "tinyml"

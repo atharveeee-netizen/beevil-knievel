@@ -1,0 +1,17 @@
+{
+ "provenance": "SIMULATION from data-sheet limits (treated as uniform)",
+ "hardware": "NOT_TESTED",
+ "reference_limit_c": 0.05,
+ "readings_per_bath": 100,
+ "sensors": {
+  "TMP117": {
+   "error_95_percent_c_before": 0.096,
+   "error_95_percent_c_after": 0.052
+  },
+  "DS18B20": {
+   "error_95_percent_c_before": 0.475,
+   "error_95_percent_c_after": 0.087
+  }
+ },
+ "effect_on_the_alarm": "None from a fixed offset: the alarm compares the nest with its own moving average."
+}
