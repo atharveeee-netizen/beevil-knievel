@@ -3,7 +3,7 @@
  * BEEVIL KNIEVEL - ON-NODE ALGORITHMS & PROTOCOL CONFIGURATION
  * ============================================================================
  * Algorithms Covered:
- *   1. CUSUM Thermal Change-Point Detection (Brood Deficit Early Warning)
+ *   1. Brood-nest cooling alarm
  *   2. Circular Blackbox Flash/RAM Logger
  *   3. LIS3DH Tilt Tamper & Knockdown Detection
  *   4. Telemetry Transmission Intervals & Duty Cycle
@@ -18,41 +18,23 @@
 #include <stdint.h>
 
 /**
- * CUSUM Thermal Anomaly Change-Point Detection Parameters
- * Source: Page, E. S. (1954) "Continuous Inspection Schemes", Biometrika 41(1/2)
- * Calibrated: Apis mellifera brood nest thermoregulation literature (Southwick & Heldmaier, 1987)
+ * Brood-nest cooling alarm (bee::BroodAlarm in lib/bee_dsp/cusum.h)
+ * Chosen by replaying real MSPB hive temperatures: see simulation/bench/brood_alarm.py
+ * and its result file. The alarm reports a cooling or cold nest. It has not been shown
+ * to detect queen loss, and it has not run in a hive.
  */
+static const float BROOD_SLACK_C              = 0.50f;   // degrees below baseline that are ignored
+static const float BROOD_THRESHOLD_CH         = 3.00f;   // degree-hours of further cooling before the alarm
+static const float BROOD_COLD_C               = 20.0f;   // always an alarm below this temperature
+static const float BROOD_CLEAR_HOURS          = 3.00f;   // hours back in range before the alarm clears
 
 /**
- * Biological Baseline Mean (mu_0)
- * Value: 34.82 °C
- * Unit: Degrees Celsius (°C)
- * Source: Southwick & Heldmaier (1987) "Temperature regulation in honey bee colonies"
- * Rationale: The queen brood nest is actively regulated by worker clustering between 34.5 and 35.5 °C.
- *            The empirical healthy long-term mean across verified colonies is 34.82 °C.
+ * Settings of the earlier fixed-baseline detector (bee::BenchCusum). The node no longer
+ * uses it. The host replay keeps it as a comparison: it adds a fixed amount per reading,
+ * so its behaviour changes with the sampling rate, and it goes quiet below 20 C.
  */
 static const float CUSUM_BASELINE_MEAN_C      = 34.82f;
-
-/**
- * Allowable Slack / Tolerance Parameter (k)
- * Value: 0.15 °C
- * Unit: Degrees Celsius (°C)
- * Rationale: Natural diurnal oscillations produce small variations (+/-0.15 °C) that should NOT
- *            accumulate into the CUSUM anomaly sum. Only persistent downward drift triggers the accumulator.
- */
 static const float CUSUM_SLACK_K_C            = 0.15f;
-
-/**
- * Decision Threshold (h)
- * Value: 1.20 °C per sample
- * Unit: °C accumulated once per telemetry interval (NOT degree-hours). At the 5 minute field interval
- *       1.20 °C·sample is about 0.1 °C·h; at the 5 second bench interval it is reached within seconds.
- * Rationale: Intended to flag persistent cooling below (baseline - slack), the signature of lost worker
- *            thermoregulation (queen death, brood abandonment, severe chill).
- * Status: UNVALIDATED. This detector (fixed baseline, k = 0.15, h = 1.20, half-rate decay) is not the one
- *         evaluated on real hive data in paper_q1 (24 h rolling-median baseline, k = 0.25, h = 6.0, hourly
- *         samples; run length 3.5 days at h = 6). See LIMITATIONS.md before relying on it.
- */
 static const float CUSUM_THRESHOLD_H          = 1.20f;
 
 /**

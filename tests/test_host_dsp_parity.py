@@ -1,13 +1,12 @@
 import os
-import shutil
 import numpy as np
 import pytest
 
 from scripts.host_parity_report import compare, vectors, reference
-from tests.host.build import DSP, replay, extract
+from tests.host.build import DSP, compiler, replay, extract
 
-pytestmark = pytest.mark.skipif(not shutil.which("g++") and not os.getenv("BEE_REQUIRE_CMSIS"),
-                                reason="g++ required for C++ host kernels")
+pytestmark = pytest.mark.skipif(compiler() is None and not os.getenv("BEE_REQUIRE_CMSIS"),
+                                reason="a gcc/g++ matching this Python is required")
 
 
 @pytest.mark.parametrize("rolling", [True,False])

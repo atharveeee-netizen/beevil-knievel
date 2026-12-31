@@ -22,3 +22,14 @@ extern "C" void replay(const float* x, unsigned n, int rolling, float h, float* 
         scores[i] = rolling ? page.S_k : bench.S_k;
     }
 }
+// dt_h[i] is the time in hours since reading i-1. p = {k, h, tau, cold, clear}
+extern "C" void brood_alarm(const float* x, const float* dt_h, unsigned n, const float* p, float* score, uint8_t* state) {
+    bee::BroodAlarm a(p[0], p[1], p[2], p[3], p[4]);
+    for (unsigned i=0; i<n; ++i) {
+        state[i] = a.update(x[i], dt_h[i]);
+        score[i] = a.score;
+    }
+}
+extern "C" void node_alarm_settings(float* p) {
+    p[0] = BROOD_SLACK_C; p[1] = BROOD_THRESHOLD_CH; p[2] = 24; p[3] = BROOD_COLD_C; p[4] = BROOD_CLEAR_HOURS;
+}

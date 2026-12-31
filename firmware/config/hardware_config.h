@@ -39,21 +39,19 @@
  * Unit: Arduino Pin Number
  * Source: RAK5005-O Base Board Hardware Manual
  * Rationale: Drives high-side P-channel MOSFET to completely isolate sensor 3V3 rail
- *            during System-ON sleep, cutting quiescent draw to < 18 uA.
+ *            during sleep. The firmware does not use sleep yet and no sleep current has been measured.
  */
 #ifndef WB_IO2
   #define WB_IO2                    34   // P1.02 - 3V3 Sensor Power Rail Gate (LOW=OFF, HIGH=ON)
 #endif
 
 /**
- * Battery & Bus Voltage ADC Divider
- * Unit: Arduino Analog Pin & Digital Control Pin
- * Source: RAK4631 Core Reference Manual
- * Rationale: High-impedance divider (1.5M / 1.0M) controlled by P0.29 gate prevents
- *            constant parasitic battery discharge through the ADC input.
+ * Battery Voltage Divider
+ * Arduino pin A0 = P0.05 (AIN3), fed by the fixed 1.5M / 1.0M divider of the base board.
+ * There is no switch in series with it. An earlier version drove pin 30 as a "divider
+ * gate", but on this module pin 30 is P0.30, the SPI data line.
  */
-#define PIN_VBAT_SENSE              A0   // P0.05 - AIN3 (Analog Input)
-#define PIN_VBAT_ENABLE             30   // P0.29 - Divider Enable Gate (Active LOW)
+#define PIN_VBAT_SENSE              A0
 
 /**
  * ADC Electrical Calibration Parameters
@@ -64,6 +62,17 @@
 static const float ADC_INTERNAL_REF_V      = 3.60f;    // Unit: Volts (0.6V * 6 gain)
 static const float ADC_RESOLUTION_COUNTS   = 4096.0f;  // Unit: LSBs (12-bit SAADC)
 static const float VBAT_DIVIDER_RATIO      = 1.7333f;  // Unit: Dimensionless ((1.5M + 1.0M) / 1.5M or 1.73)
+
+/**
+ * Hive number sent in every frame. Give each node its own, e.g. in platformio.ini:
+ *   build_flags = -D BEEVIL_HIVE_ID=12
+ */
+#ifndef BEEVIL_HIVE_ID
+  #define BEEVIL_HIVE_ID            1
+#endif
+#if BEEVIL_HIVE_ID < 1 || BEEVIL_HIVE_ID > 65535
+  #error "BEEVIL_HIVE_ID must be between 1 and 65535"
+#endif
 
 /**
  * 1-Wire Thermal Grid Bus

@@ -65,9 +65,9 @@ static bool g_output_csv = false;
 // CUSUM THERMAL FILTER STATE
 // ----------------------------------------------------------------------------
 #include "../lib/bee_dsp/cusum.h"
-static bee::EmaCusum g_cusum(CUSUM_BASELINE_MEAN_C, CUSUM_SLACK_K_C, CUSUM_THRESHOLD_H,
-                             (float)BEEVIL_CUSUM_BASELINE_HOURS);
-static uint32_t g_cusum_last_ms = 0;
+static bee::BroodAlarm g_alarm(BROOD_SLACK_C, BROOD_THRESHOLD_CH, (float)BEEVIL_CUSUM_BASELINE_HOURS,
+                               BROOD_COLD_C, BROOD_CLEAR_HOURS);
+static uint32_t g_alarm_last_ms = 0;
 
 // ----------------------------------------------------------------------------
 // BLACKBOX RING BUFFER
@@ -104,20 +104,15 @@ float calculateBatterySoC(float vbat_mv, float die_temp_c) {
 // ----------------------------------------------------------------------------
 // 2. RECURSIVE CUSUM FILTER (BROOD TEMPERATURE CHANGE-POINT DETECTOR)
 // ----------------------------------------------------------------------------
-// baseline_mean is a rolling reference, not a fixed/latched constant: it tracks
-// an exponential moving average with a time constant of BEEVIL_CUSUM_BASELINE_HOURS
-// (spec/beevil_spec.yaml), independent of the actual sampling interval. A fixed
-// latched baseline would accumulate normal diurnal thermal cycling into S_k and
-// false-alarm within 24-48h (see LIMITATIONS.md Sec 3.1); the rolling baseline
-// absorbs that slow drift instead. The baseline is frozen while alert_active is
-// true so a genuine cooling event cannot adapt the reference toward itself and
-// erase its own lead time.
-bool updateCUSUM(float brood_temp_c) {
-    const uint32_t now = millis();
-    const float dt_hours = (float)(now - g_cusum_last_ms) / 3600000.0f;
-    if (!bee::EmaCusum::valid(brood_temp_c)) return false;
-    g_cusum_last_ms = now;
-    return g_cusum.update(brood_temp_c, dt_hours);
+// The rule itself is bee::BroodAlarm in lib/bee_dsp/cusum.h, which the host tests compile
+// and replay unchanged. Returns true while the nest is cooling or cold.
+bool updateBroodAlarm(float brood_temp_c) {
+    if (bee::BroodAlarm::plausible(brood_temp_c)) {
+        const uint32_t now = millis();
+        g_alarm.update(brood_temp_c, (float)(now - g_alarm_last_ms) / 3600000.0f);
+        g_alarm_last_ms = now;
+    }
+    return g_alarm.state != bee::BroodAlarm::OK;
 }
 
 // ----------------------------------------------------------------------------
@@ -134,13 +129,8 @@ float readPhysicalDieTemp() {
 }
 
 float readPhysicalBatteryMillivolts() {
-    pinMode(PIN_VBAT_ENABLE, OUTPUT);
-    digitalWrite(PIN_VBAT_ENABLE, LOW); // Active LOW divider gate
-    delay(2);
-
     analogReadResolution(12);
     int raw = analogRead(PIN_VBAT_SENSE);
-    digitalWrite(PIN_VBAT_ENABLE, HIGH);
 
     float mv = ((float)raw * 3600.0f / 4096.0f) * 1.7333f;
     return mv;
@@ -290,7 +280,7 @@ void dispatchTelemetry() {
     if (g_sensors.has_tmp117) {
         brood_temp_c = readPhysicalTMP117();
         if (brood_temp_c > -50.0f && brood_temp_c < 60.0f) {
-            queen_alert = updateCUSUM(brood_temp_c);
+            queen_alert = updateBroodAlarm(brood_temp_c);
             g_telemetry.brood_core_temp_c_x100 = (int16_t)(brood_temp_c * 100.0f);
         } else {
             g_telemetry.brood_core_temp_c_x100 = (int16_t)-9999;
@@ -305,13 +295,13 @@ void dispatchTelemetry() {
     g_blackbox[g_bb_head].die_temp_c = die_t;
     g_blackbox[g_bb_head].vbat_mv = vbat;
     g_blackbox[g_bb_head].soc_pct = soc;
-    g_blackbox[g_bb_head].cusum_score = g_cusum.S_k;
+    g_blackbox[g_bb_head].cusum_score = g_alarm.score;
     g_blackbox[g_bb_head].presence_mask = (uint8_t)g_sensors.presence_mask;
     g_bb_head = (g_bb_head + 1) % BLACKBOX_BUFFER_CAPACITY;
     if (g_bb_count < BLACKBOX_BUFFER_CAPACITY) g_bb_count++;
 
     // 4. Assemble Canonical 36-Byte Binary Struct (Frame v2)
-    g_telemetry.hive_id = 0x0001;
+    g_telemetry.hive_id = BEEVIL_HIVE_ID;
     g_telemetry.seq     = (uint16_t)(g_packet_counter & 0xFFFF);
     
     // 5-Frame Grid: If DS18B20 connected, read live probes; else -9999 (never duplicate die_t)
@@ -352,7 +342,7 @@ void dispatchTelemetry() {
         Serial.print(F(",\"soc_pct\":"));
         Serial.print(soc, 1);
         Serial.print(F(",\"cusum_drift\":"));
-        Serial.print(g_cusum.S_k, 3);
+        Serial.print(g_alarm.score, 3);
         Serial.print(F(",\"tmp117_c\":"));
         if (g_telemetry.brood_core_temp_c_x100 != -9999) Serial.print(g_telemetry.brood_core_temp_c_x100 / 100.0f, 2); else Serial.print(F("null"));
         Serial.print(F(",\"co2_ppm\":"));
@@ -372,7 +362,7 @@ void dispatchTelemetry() {
     } else {
         // CSV Mode
         Serial.printf("%lu,%lu,REAL_SILICON,%.2f,%.0f,%.1f,%.3f,%s,%s,%s,%s,0x%04X,BENCH_PROTOTYPE\n",
-                      g_packet_counter, now, die_t, vbat, soc, g_cusum.S_k,
+                      g_packet_counter, now, die_t, vbat, soc, g_alarm.score,
                       g_sensors.has_tmp117 ? "OK" : "NC",
                       g_sensors.has_scd41  ? "OK" : "NC",
                       g_sensors.has_bme688 ? "OK" : "NC",
@@ -408,8 +398,9 @@ void handleCommands() {
             float soc = calculateBatterySoC(vbat, die_t);
             Serial.printf("[SOC] %.1f%% | VBat=%.0f mV | DieTemp=%.2f C | Chemistry: 1S LiPo/Li-Ion\n", soc, vbat, die_t);
         } else if (cmd == "CUSUM") {
-            Serial.printf("[CUSUM] Accumulator=%.3f | Baseline=%.2f C | Slack=%.2f C | Alert=%s\n",
-                          g_cusum.S_k, g_cusum.baseline_mean, g_cusum.slack_k, g_cusum.alert_active ? "CRITICAL" : "NOMINAL");
+            static const char* const names[] = {"OK", "COOLING", "COLD"};
+            Serial.printf("[ALARM] Score=%.3f C*h | Baseline=%.2f C | Slack=%.2f C | State=%s\n",
+                          g_alarm.score, g_alarm.baseline_mean, g_alarm.slack_k, names[g_alarm.state]);
         } else if (cmd == "BLACKBOX") {
             Serial.printf("[BLACKBOX] %u records stored\n", g_bb_count);
             for (uint16_t i = 0; i < min((uint16_t)5, g_bb_count); i++) {

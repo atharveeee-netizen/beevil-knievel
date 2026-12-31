@@ -5,7 +5,7 @@
     },
     "core": "nRF5",
     "cpu": "cortex-m4",
-    "extra_flags": "-DARDUINO_NRF52840_FEATHER -DNRF52840_XXAA -DRAK4630",
+    "extra_flags": "-DNRF52840_XXAA",
     "f_cpu": "64000000L",
     "hwids": [
       [
@@ -27,7 +27,7 @@
     ],
     "usb_product": "WisBlock RAK4631",
     "mcu": "nrf52840",
-    "variant": "feather_nrf52840_express",
+    "variant": "WisCore_RAK4631_Board",
     "bsp": {
       "name": "adafruit"
     },
@@ -39,7 +39,8 @@
     },
     "bootloader": {
       "settings_addr": "0xFF000"
-    }
+    },
+    "variants_dir": "boards/variants"
   },
   "connectivity": [
     "bluetooth"
