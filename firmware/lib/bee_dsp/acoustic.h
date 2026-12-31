@@ -40,7 +40,8 @@ class Acoustic {
         fill = 256;
     }
 public:
-    bool init() { return arm_rfft_fast_init_f32(&fft, 512) == ARM_MATH_SUCCESS; }
+    // The size-specific call links only the 512-point tables. The generic one links every size.
+    bool init() { return arm_rfft_fast_init_512_f32(&fft) == ARM_MATH_SUCCESS; }
     void push(const float* x, unsigned n) {
         for (unsigned i=0; i<n; ++i) {
             history[head] = x[i];

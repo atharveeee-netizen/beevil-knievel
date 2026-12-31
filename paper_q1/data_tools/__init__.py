@@ -25,7 +25,9 @@ def ingest_datasets(data_dir: Path) -> int:
     s_kaggle = ingest_kaggle_datasets(data_dir)
     
     print("\n[paper_q1] Ingestion run completed.")
-    return 0 if (s_mspb and s_zenodo and s_kaggle) else 1
+    if not (s_zenodo and s_kaggle):
+        print("Optional sets are incomplete. Every published result uses MSPB only.")
+    return 0 if s_mspb else 1
 
 
 def audit_datasets(data_dir: Path, results_dir: Path) -> int:

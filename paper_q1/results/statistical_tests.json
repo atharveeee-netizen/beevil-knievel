@@ -1,6 +1,6 @@
 {
   "metadata": {
-    "title": "Beevil Knievel Preregistered Statistical Significance Audit",
+    "title": "Statistical comparison of the benchmark models",
     "provenance": "REAL_PUBLIC_DATASET",
     "folds_evaluated": 15,
     "correction_method": "Nadeau-Bengio (2003) Resampled t-test + Friedman"
@@ -16,120 +16,150 @@
       "ci_95_low": 0.4849,
       "ci_95_high": 0.5205
     },
-    "Repo_Heuristic_V1": {
+    "Temperature_Rule": {
       "mean": 0.7656,
       "ci_95_low": 0.7392,
       "ci_95_high": 0.7945
     },
     "F0_Logistic_Regression": {
-      "mean": 0.7658,
-      "ci_95_low": 0.7388,
-      "ci_95_high": 0.7916
+      "mean": 0.6621,
+      "ci_95_low": 0.6314,
+      "ci_95_high": 0.6909
     },
     "F0_Random_Forest": {
-      "mean": 0.7795,
-      "ci_95_low": 0.7536,
-      "ci_95_high": 0.8027
+      "mean": 0.7204,
+      "ci_95_low": 0.6881,
+      "ci_95_high": 0.7535
     },
     "F0_HistGradientBoosting": {
-      "mean": 0.7615,
-      "ci_95_low": 0.7417,
-      "ci_95_high": 0.7821
+      "mean": 0.6993,
+      "ci_95_low": 0.6699,
+      "ci_95_high": 0.7273
     },
     "F0_MLP": {
-      "mean": 0.7731,
-      "ci_95_low": 0.7451,
-      "ci_95_high": 0.8011
+      "mean": 0.7171,
+      "ci_95_low": 0.6909,
+      "ci_95_high": 0.7397
     },
     "SVM_RBF_on_F0": {
-      "mean": 0.7543,
-      "ci_95_low": 0.7307,
-      "ci_95_high": 0.7799
+      "mean": 0.7126,
+      "ci_95_low": 0.6795,
+      "ci_95_high": 0.7472
     },
     "F0_Deep_MLP": {
-      "mean": 0.7847,
-      "ci_95_low": 0.7649,
-      "ci_95_high": 0.8051
+      "mean": 0.7652,
+      "ci_95_low": 0.7386,
+      "ci_95_high": 0.7916
     },
     "MultiModal_Fusion_Early": {
-      "mean": 0.8484,
-      "ci_95_low": 0.8284,
-      "ci_95_high": 0.8691
-    },
-    "Hive_Adaptive_Norm": {
-      "mean": 0.7726,
-      "ci_95_low": 0.7479,
-      "ci_95_high": 0.797
+      "mean": 0.8448,
+      "ci_95_low": 0.8155,
+      "ci_95_high": 0.8749
     }
   },
   "friedman_test": {
-    "statistic": 89.4426,
-    "p_value": 6.9077158377551875e-15,
-    "degrees_of_freedom": 10,
+    "statistic": 100.7847,
+    "p_value": 1.091740861225715e-17,
+    "degrees_of_freedom": 9,
     "average_ranks": {
-      "Floor_Majority": 10.47,
-      "Floor_Stratified": 10.53,
-      "Repo_Heuristic_V1": 5.83,
-      "F0_Logistic_Regression": 5.63,
-      "F0_Random_Forest": 4.93,
-      "F0_HistGradientBoosting": 5.67,
-      "F0_MLP": 5.03,
-      "SVM_RBF_on_F0": 6.5,
-      "F0_Deep_MLP": 4.47,
-      "MultiModal_Fusion_Early": 1.6,
-      "Hive_Adaptive_Norm": 5.33
+      "Floor_Majority": 9.47,
+      "Floor_Stratified": 9.53,
+      "Temperature_Rule": 3.47,
+      "F0_Logistic_Regression": 6.6,
+      "F0_Random_Forest": 5.23,
+      "F0_HistGradientBoosting": 5.8,
+      "F0_MLP": 5.3,
+      "SVM_RBF_on_F0": 5.3,
+      "F0_Deep_MLP": 2.97,
+      "MultiModal_Fusion_Early": 1.33
     }
   },
   "pairwise_comparisons": {
     "vs_Floor_Majority": {
       "F0_Logistic_Regression": {
-        "mean_diff": 0.2658,
-        "t_statistic": 8.8606,
-        "p_value": 0.0,
+        "mean_diff": 0.1621,
+        "t_statistic": 4.8845,
+        "p_value": 0.000241,
         "significant_improvement": true
       },
       "F0_Random_Forest": {
-        "mean_diff": 0.2795,
-        "t_statistic": 9.6661,
-        "p_value": 0.0,
+        "mean_diff": 0.2204,
+        "t_statistic": 5.9989,
+        "p_value": 3.3e-05,
+        "significant_improvement": true
+      },
+      "F0_HistGradientBoosting": {
+        "mean_diff": 0.1993,
+        "t_statistic": 5.6286,
+        "p_value": 6.2e-05,
         "significant_improvement": true
       },
       "F0_MLP": {
-        "mean_diff": 0.2731,
-        "t_statistic": 8.4086,
-        "p_value": 1e-06,
+        "mean_diff": 0.2171,
+        "t_statistic": 7.5462,
+        "p_value": 3e-06,
+        "significant_improvement": true
+      },
+      "SVM_RBF_on_F0": {
+        "mean_diff": 0.2126,
+        "t_statistic": 5.3146,
+        "p_value": 0.000109,
+        "significant_improvement": true
+      },
+      "F0_Deep_MLP": {
+        "mean_diff": 0.2652,
+        "t_statistic": 8.8651,
+        "p_value": 0.0,
         "significant_improvement": true
       },
       "MultiModal_Fusion_Early": {
-        "mean_diff": 0.3484,
-        "t_statistic": 14.5875,
+        "mean_diff": 0.3448,
+        "t_statistic": 10.4962,
         "p_value": 0.0,
         "significant_improvement": true
       }
     },
-    "vs_Repo_Heuristic_V1": {
+    "vs_Temperature_Rule": {
       "F0_Logistic_Regression": {
-        "mean_diff": 0.0001,
-        "t_statistic": 0.0029,
-        "p_value": 0.997724,
+        "mean_diff": -0.1036,
+        "t_statistic": -1.8434,
+        "p_value": 0.086534,
         "significant_improvement": false
       },
       "F0_Random_Forest": {
-        "mean_diff": 0.0139,
-        "t_statistic": 0.3459,
-        "p_value": 0.734538,
+        "mean_diff": -0.0452,
+        "t_statistic": -0.8238,
+        "p_value": 0.423843,
+        "significant_improvement": false
+      },
+      "F0_HistGradientBoosting": {
+        "mean_diff": -0.0663,
+        "t_statistic": -1.2845,
+        "p_value": 0.219814,
         "significant_improvement": false
       },
       "F0_MLP": {
-        "mean_diff": 0.0075,
-        "t_statistic": 0.1579,
-        "p_value": 0.876788,
+        "mean_diff": -0.0486,
+        "t_statistic": -0.9898,
+        "p_value": 0.339078,
+        "significant_improvement": false
+      },
+      "SVM_RBF_on_F0": {
+        "mean_diff": -0.053,
+        "t_statistic": -0.9934,
+        "p_value": 0.337384,
+        "significant_improvement": false
+      },
+      "F0_Deep_MLP": {
+        "mean_diff": -0.0004,
+        "t_statistic": -0.0102,
+        "p_value": 0.991996,
         "significant_improvement": false
       },
       "MultiModal_Fusion_Early": {
-        "mean_diff": 0.0828,
-        "t_statistic": 4.5257,
-        "p_value": 0.000475,
+        "mean_diff": 0.0791,
+        "t_statistic": 5.536,
+        "p_value": 7.3e-05,
         "significant_improvement": true
       }
     }

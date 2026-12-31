@@ -3,24 +3,24 @@
     "title": "Beevil Knievel TinyML Quantization & Memory Audit",
     "provenance": "ANALYTICAL_MODEL",
     "build_artifact_provenance": "BUILD_ARTIFACT",
-    "architecture": "MLP (16 -> 16 -> 8 -> 2)",
+    "architecture": "MLP (10 -> 16 -> 8 -> 1)",
     "quantization_scheme": "Symmetric INT8 (weights) / Float32 (biases and activations)",
-    "evaluation_protocol": "Protocol P-A (15 Outer Folds on Unseen Hives)",
-    "date": "2026-10-23"
+    "evaluation_protocol": "15 frozen folds, unseen hives",
+    "note": "Sizes are computed from the array shapes. Nothing was timed or measured on a board, and the firmware does not call this model."
   },
   "accuracy": {
-    "fp32_balanced_accuracy": 0.7584,
-    "int8_balanced_accuracy": 0.7556,
-    "parity_delta": 0.0028
+    "fp32_balanced_accuracy": 0.7171,
+    "int8_balanced_accuracy": 0.7163,
+    "parity_delta": 0.0008
   },
   "memory_footprint": {
-    "weight_bytes": 392,
+    "weight_bytes": 296,
     "bias_bytes": 100,
-    "total_flash_bytes": 620,
+    "total_flash_bytes": 476,
     "flash_budget_bytes": 131072,
-    "flash_utilization_pct": 0.47,
-    "ram_scratchpad_bytes": 168,
+    "flash_utilization_pct": 0.36,
+    "ram_scratchpad_bytes": 140,
     "ram_budget_bytes": 65536,
-    "ram_utilization_pct": 0.26
+    "ram_utilization_pct": 0.21
   }
 }

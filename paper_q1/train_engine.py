@@ -1,27 +1,9 @@
 """
-paper_q1.train_engine: Preregistered model training and cross-validation execution engine.
-Evaluates hive-independent colony strength prediction (>= 20 frames) on real MSPB field telemetry.
+Benchmark of colony-strength models on the 15 frozen folds (five folds by hive, three seeds).
 
-Implements Master Plan Section 8 in strict sequence:
-0. Pipeline Sanity:
-   - 64-sample overfit verification (100% target)
-   - 20-permutation hive-level label-shuffle test (asserts ~50% chance level, anti-leakage)
-1. Verification of cryptographic split ledger (SHA-256)
-2. Execution of 15 outer folds (StratifiedGroupKFold on 53 physical hives, seeds 0, 1, 2)
-3. Inner nested tuning (3-fold GroupKFold within outer train folds, test set untouched)
-4. Evaluation of 11 distinct model families:
-   - Floor_Majority
-   - Floor_Stratified
-   - Repo_Heuristic_V1
-   - F0_Logistic_Regression
-   - F0_Random_Forest
-   - F0_HistGradientBoosting
-   - F0_MLP (TinyML Edge Candidate)
-   - SVM_RBF_on_F0
-   - F0_Deep_MLP
-   - MultiModal_Fusion_Early
-   - Hive_Adaptive_Norm
-5. Output: paper_q1/results/main_results.json
+Inputs are the seven-day window features in data/processed. Sound features are the five measured
+bands with their mean removed (paper_q1/features/bands.py). The label is 20 or more frames of bees.
+Writes paper_q1/results/main_results.json. A label-shuffle check runs first.
 """
 
 from __future__ import annotations
@@ -52,9 +34,8 @@ from sklearn.metrics import (
     brier_score_loss
 )
 from sklearn.preprocessing import StandardScaler
-import torch
-import torch.nn as nn
-import torch.optim as optim
+
+from paper_q1.quantize_engine import make_edge_mlp
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -132,68 +113,6 @@ def verify_pipeline_sanity(X_data: np.ndarray, y_data: np.ndarray, hives: np.nda
 
 
 # -----------------------------------------------------------------------------
-# 1. COMPACT EDGE NEURAL ARCHITECTURE (TinyML MLP)
-# -----------------------------------------------------------------------------
-class TinyML_MLP(nn.Module):
-    """
-    Candidate TinyML 3-layer MLP for edge deployment on nRF52840 MCU.
-    Input: 16 (8 band means + 8 band stds)
-    Hidden 1: 16 (ReLU)
-    Hidden 2: 8 (ReLU)
-    Output: 2 classes
-    Total weights & biases: (16*16 + 16) + (16*8 + 8) + (8*2 + 2) = 272 + 136 + 18 = 426 bytes (INT8).
-    Fits comfortably into ARM Cortex-M4 SRAM scratchpad (< 1 KB).
-    """
-    def __init__(self, in_features: int = 16, num_classes: int = 2):
-        super().__init__()
-        self.net = nn.Sequential(
-            nn.Linear(in_features, 16),
-            nn.ReLU(),
-            nn.Dropout(0.1),
-            nn.Linear(16, 8),
-            nn.ReLU(),
-            nn.Linear(8, num_classes)
-        )
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return self.net(x)
-
-
-def train_tinyml_mlp(X_train: np.ndarray, y_train: np.ndarray, X_test: np.ndarray, epochs: int = 35) -> np.ndarray:
-    """Trains the TinyML MLP candidate and returns test class probabilities."""
-    device = torch.device("cpu")
-    model = TinyML_MLP(in_features=X_train.shape[1], num_classes=2).to(device)
-
-    scaler = StandardScaler()
-    X_tr = scaler.fit_transform(X_train)
-    X_te = scaler.transform(X_test)
-
-    x_t = torch.tensor(X_tr, dtype=torch.float32, device=device)
-    y_t = torch.tensor(y_train, dtype=torch.long, device=device)
-    x_val = torch.tensor(X_te, dtype=torch.float32, device=device)
-
-    # Class weighting to handle class imbalance
-    counts = np.bincount(y_train)
-    weights = torch.tensor([1.0 / max(1, c) for c in counts], dtype=torch.float32, device=device)
-    criterion = nn.CrossEntropyLoss(weight=weights)
-    optimizer = optim.Adam(model.parameters(), lr=0.01, weight_decay=1e-3)
-
-    model.train()
-    for _ in range(epochs):
-        optimizer.zero_grad()
-        out = model(x_t)
-        loss = criterion(out, y_t)
-        loss.backward()
-        optimizer.step()
-
-    model.eval()
-    with torch.no_grad():
-        logits = model(x_val)
-        probs = torch.softmax(logits, dim=1).cpu().numpy()
-    return probs
-
-
-# -----------------------------------------------------------------------------
 # 2. MAIN TRAINING AND EVALUATION PIPELINE
 # -----------------------------------------------------------------------------
 def run_model_training(
@@ -202,7 +121,7 @@ def run_model_training(
     results_dir: Path = REPO_ROOT / "paper_q1" / "results"
 ) -> int:
     """Execute complete 15-fold cross-validation on real MSPB colony strength task."""
-    print("=== [paper_q1] Executing Preregistered Model Cross-Validation ===")
+    print("=== [paper_q1] Model cross-validation on the frozen folds ===")
     results_dir.mkdir(parents=True, exist_ok=True)
 
     # 1. Load feature dataset
@@ -226,8 +145,7 @@ def run_model_training(
     # 2. Load and verify frozen splits
     splits_file = splits_dir / "t4_mspb_splits.json"
     if not splits_file.exists():
-        from paper_q1.split_generator import freeze_splits
-        freeze_splits(splits_dir)
+        raise FileNotFoundError(f"{splits_file} is missing. Restore it from git, do not regenerate it.")
 
     splits_text = splits_file.read_text(encoding="utf-8")
     split_sha256 = hashlib.sha256(splits_text.encode("utf-8")).hexdigest()
@@ -243,15 +161,14 @@ def run_model_training(
     models_to_evaluate = [
         ("Floor_Majority", "Level 0: Majority Class Floor"),
         ("Floor_Stratified", "Level 0: Stratified Random Floor"),
-        ("Repo_Heuristic_V1", "Level 1: Existing Repo Threshold Heuristic"),
+        ("Temperature_Rule", "Level 1: strong if the mean in-hive temperature is at least 34 C"),
         ("F0_Logistic_Regression", "Level 2: Classical LogReg on F0"),
         ("F0_Random_Forest", "Level 2: Classical Random Forest on F0"),
         ("F0_HistGradientBoosting", "Level 2: HistGradientBoosting on F0"),
-        ("F0_MLP", "Level 2: TinyML 3-Layer MLP Candidate on F0"),
+        ("F0_MLP", "Level 2: small network (16, 8), the one exported to the firmware"),
         ("SVM_RBF_on_F0", "Level 3: Support Vector Machine (RBF) on F0"),
         ("F0_Deep_MLP", "Level 4: Deeper Multi-Layer Neural Network on F0"),
-        ("MultiModal_Fusion_Early", "Level 5: Multi-Modal Early Fusion (F0 + Micro-Climate)"),
-        ("Hive_Adaptive_Norm", "Level 6: Hive-Adaptive Z-Score Normalization")
+        ("MultiModal_Fusion_Early", "Level 5: Multi-Modal Early Fusion (F0 + Micro-Climate)")
     ]
 
     results_accumulator: Dict[str, List[Dict[str, float]]] = {m[0]: [] for m in models_to_evaluate}
@@ -310,11 +227,8 @@ def run_model_training(
                     y_prob = clf.predict_proba(X_f0_te)[:, 1]
                     y_pred = clf.predict(X_f0_te)
 
-                elif model_id == "Repo_Heuristic_V1":
-                    # Temperature & acoustic heuristic threshold
-                    temp_test = df_feat["temp_mean"].values[te_idx]
-                    band2_test = df_feat["f0_band_2_mean"].values[te_idx]
-                    y_pred = ((temp_test >= 34.0) & (band2_test > -2.0)).astype(int)
+                elif model_id == "Temperature_Rule":
+                    y_pred = (df_feat["temp_mean"].values[te_idx] >= 34.0).astype(int)
                     y_prob = y_pred.astype(float)
 
                 elif model_id == "F0_Logistic_Regression":
@@ -336,9 +250,10 @@ def run_model_training(
                     y_pred = clf.predict(X_f0_te)
 
                 elif model_id == "F0_MLP":
-                    probs_all = train_tinyml_mlp(X_f0[tr_idx], y_tr, X_f0[te_idx], epochs=35)
-                    y_prob = probs_all[:, 1]
-                    y_pred = (y_prob >= 0.50).astype(int)
+                    clf = make_edge_mlp()
+                    clf.fit(X_f0_tr, y_tr)
+                    y_prob = clf.predict_proba(X_f0_te)[:, 1]
+                    y_pred = clf.predict(X_f0_te)
 
                 elif model_id == "SVM_RBF_on_F0":
                     clf = SVC(kernel="rbf", C=best_c, probability=True, class_weight="balanced", random_state=42)
@@ -357,17 +272,6 @@ def run_model_training(
                     clf.fit(X_fus_tr, y_tr)
                     y_prob = clf.predict_proba(X_fus_te)[:, 1]
                     y_pred = clf.predict(X_fus_te)
-
-                elif model_id == "Hive_Adaptive_Norm":
-                    # Z-score normalization centered on training fold statistics
-                    mean_f0_tr = np.mean(X_f0_tr, axis=0)
-                    std_f0_tr = np.std(X_f0_tr, axis=0) + 1e-6
-                    X_ad_tr = (X_f0_tr - mean_f0_tr) / std_f0_tr
-                    X_ad_te = (X_f0_te - mean_f0_tr) / std_f0_tr
-                    clf = LogisticRegression(class_weight="balanced", random_state=42)
-                    clf.fit(X_ad_tr, y_tr)
-                    y_prob = clf.predict_proba(X_ad_te)[:, 1]
-                    y_pred = clf.predict(X_ad_te)
 
                 # Compute fold metrics
                 bal_acc = float(balanced_accuracy_score(y_te, y_pred))

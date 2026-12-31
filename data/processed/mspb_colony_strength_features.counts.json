@@ -1,0 +1,16 @@
+{
+  "rows_in_file": 960809,
+  "repeated_readings_dropped": 443661,
+  "readings_with_missing_sound_dropped": 0,
+  "unique_readings": 517148,
+  "median_interval_min": 15.15,
+  "inspections_listed": 318,
+  "inspections_without_frame_count": 20,
+  "inspections_with_too_few_readings": 5,
+  "inspections_used": 293,
+  "hives": 53,
+  "strong": 194,
+  "weak": 99,
+  "readings_in_windows": 161689,
+  "missing_policy": "drop"
+}

@@ -14,7 +14,7 @@ from paper_q1.data_tools.manifest_manager import ManifestManager
 
 MSPB_RECORD_ID = "11398835"
 MSPB_DOI = "10.5281/zenodo.11398835"
-MSPB_LICENSE = "CC-BY-4.0"
+MSPB_LICENSE = "CC-BY-NC-4.0"
 MSPB_API_URL = f"https://zenodo.org/api/records/{MSPB_RECORD_ID}"
 
 # Files to download for MSPB (D4)

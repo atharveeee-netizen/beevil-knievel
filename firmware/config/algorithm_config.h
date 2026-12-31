@@ -19,7 +19,7 @@
 
 /**
  * Brood-nest cooling alarm (bee::BroodAlarm in lib/bee_dsp/cusum.h)
- * Chosen by replaying real MSPB hive temperatures: see simulation/bench/brood_alarm.py
+ * Checked by replaying real MSPB hive temperatures: see simulation/bench/brood_alarm.py
  * and its result file. The alarm reports a cooling or cold nest. It has not been shown
  * to detect queen loss, and it has not run in a hive.
  */

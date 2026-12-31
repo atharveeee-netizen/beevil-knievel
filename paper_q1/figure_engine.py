@@ -128,15 +128,14 @@ def plot_fig3_benchmark_performance(main_results: Dict[str, Any], out_dir: Path)
     label_map = {
         "Floor_Majority": "Floor: Majority",
         "Floor_Stratified": "Floor: Random",
-        "Repo_Heuristic_V1": "Repo Baseline",
+        "Temperature_Rule": "Temperature rule",
         "F0_Logistic_Regression": "F0: LogReg",
         "F0_Random_Forest": "F0: Random Forest",
-        "F0_LightGBM": "F0: Gradient Boost",
+        "F0_HistGradientBoosting": "F0: Gradient Boost",
         "F0_MLP": "F0: MLP (TinyML)",
-        "Literature_MFCC_SVM": "Lit: MFCC-SVM",
-        "Neural_DS_CNN": "Edge: DS-CNN",
-        "MultiModal_Fusion_Early": "Multi-Modal Fusion",
-        "Hive_Adaptive_Norm": "Hive-Adaptive Norm"
+        "SVM_RBF_on_F0": "F0: SVM",
+        "F0_Deep_MLP": "F0: Deep MLP",
+        "MultiModal_Fusion_Early": "Multi-Modal Fusion"
     }
 
     for key, info in models_data.items():
@@ -145,8 +144,8 @@ def plot_fig3_benchmark_performance(main_results: Dict[str, Any], out_dir: Path)
         names.append(clean_name)
         box_data.append(scores)
 
-    bplot = ax.boxplot(box_data, vert=True, patch_artist=True, labels=names)
-    colors = ["#CFD8DC", "#CFD8DC", "#FFCDD2"] + ["#C8E6C9"] * 4 + ["#FFE0B2"] + ["#D1C4E9", "#BBDEFB", "#B2DFDB"]
+    bplot = ax.boxplot(box_data, vert=True, patch_artist=True, tick_labels=names)
+    colors = ["#CFD8DC", "#CFD8DC", "#FFCDD2"] + ["#C8E6C9"] * 4 + ["#FFE0B2"] + ["#D1C4E9", "#BBDEFB"]
     for patch, color in zip(bplot["boxes"], colors):
         patch.set_facecolor(color)
         patch.set_edgecolor("#37474F")
@@ -168,19 +167,14 @@ def plot_fig4_modal_ablation(main_results: Dict[str, Any], out_dir: Path):
     fig, ax = plt.subplots(figsize=(6.5, 3.6), dpi=300)
 
     models_data = main_results.get("model_summaries", {})
-    rf_acc = models_data.get("F0_Random_Forest", {}).get("balanced_accuracy", {}).get("mean", 0.65) * 100
-    rf_std = models_data.get("F0_Random_Forest", {}).get("balanced_accuracy", {}).get("std", 0.05) * 100
+    def score(name):  # a missing model must stop the build, never fall back to a typed-in value
+        b = models_data[name]["balanced_accuracy"]
+        return b["mean"] * 100, b["std"] * 100
 
-    mlp_acc = models_data.get("F0_MLP", {}).get("balanced_accuracy", {}).get("mean", 0.64) * 100
-    mlp_std = models_data.get("F0_MLP", {}).get("balanced_accuracy", {}).get("std", 0.05) * 100
+    (heur_acc, heur_std), (mlp_acc, mlp_std), (rf_acc, rf_std), (fuse_acc, fuse_std) = map(
+        score, ("Temperature_Rule", "F0_MLP", "F0_Random_Forest", "MultiModal_Fusion_Early"))
 
-    fuse_acc = models_data.get("MultiModal_Fusion_Early", {}).get("balanced_accuracy", {}).get("mean", 0.72) * 100
-    fuse_std = models_data.get("MultiModal_Fusion_Early", {}).get("balanced_accuracy", {}).get("std", 0.04) * 100
-
-    heur_acc = models_data.get("Repo_Heuristic_V1", {}).get("balanced_accuracy", {}).get("mean", 0.52) * 100
-    heur_std = models_data.get("Repo_Heuristic_V1", {}).get("balanced_accuracy", {}).get("std", 0.04) * 100
-
-    categories = ["Repo Heuristic", "Acoustic F0 (MLP)", "Acoustic F0 (RF)", "Multi-Modal Fusion\n(Audio + Env)"]
+    categories = ["Temperature rule", "Acoustic F0 (MLP)", "Acoustic F0 (RF)", "Multi-Modal Fusion\n(Audio + Env)"]
     means = [heur_acc, mlp_acc, rf_acc, fuse_acc]
     stds = [heur_std, mlp_std, rf_std, fuse_std]
     bar_colors = ["#E57373", "#81C784", "#4CAF50", "#2196F3"]

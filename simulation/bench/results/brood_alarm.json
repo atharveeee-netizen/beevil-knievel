@@ -1,0 +1,325 @@
+{
+ "provenance": "SIMULATION on real hive temperatures (MSPB, CC BY-NC 4.0) with artificial cooling added",
+ "hardware": "NOT_TESTED",
+ "hives": {
+  "tuning": 18,
+  "test": 18
+ },
+ "period": [
+  "2020-06-15",
+  "2020-09-01"
+ ],
+ "node_settings": {
+  "slack_c": 0.5,
+  "threshold_ch": 3.0,
+  "baseline_h": 24.0,
+  "cold_c": 20.0,
+  "clear_h": 3.0
+ },
+ "tuning_grid": [
+  {
+   "slack_c": 0.3,
+   "threshold_ch": 1.0,
+   "alarms_per_hive_30_days": 2.67,
+   "percent_of_time_on": 10.11,
+   "hive_days": 1213.0
+  },
+  {
+   "slack_c": 0.3,
+   "threshold_ch": 2.0,
+   "alarms_per_hive_30_days": 1.48,
+   "percent_of_time_on": 3.09,
+   "hive_days": 1213.0
+  },
+  {
+   "slack_c": 0.3,
+   "threshold_ch": 3.0,
+   "alarms_per_hive_30_days": 0.89,
+   "percent_of_time_on": 1.56,
+   "hive_days": 1213.0
+  },
+  {
+   "slack_c": 0.3,
+   "threshold_ch": 4.0,
+   "alarms_per_hive_30_days": 0.52,
+   "percent_of_time_on": 0.81,
+   "hive_days": 1213.0
+  },
+  {
+   "slack_c": 0.3,
+   "threshold_ch": 6.0,
+   "alarms_per_hive_30_days": 0.3,
+   "percent_of_time_on": 0.46,
+   "hive_days": 1213.0
+  },
+  {
+   "slack_c": 0.3,
+   "threshold_ch": 8.0,
+   "alarms_per_hive_30_days": 0.1,
+   "percent_of_time_on": 0.19,
+   "hive_days": 1213.0
+  },
+  {
+   "slack_c": 0.5,
+   "threshold_ch": 1.0,
+   "alarms_per_hive_30_days": 1.41,
+   "percent_of_time_on": 1.54,
+   "hive_days": 1213.0
+  },
+  {
+   "slack_c": 0.5,
+   "threshold_ch": 2.0,
+   "alarms_per_hive_30_days": 0.62,
+   "percent_of_time_on": 0.75,
+   "hive_days": 1213.0
+  },
+  {
+   "slack_c": 0.5,
+   "threshold_ch": 3.0,
+   "alarms_per_hive_30_days": 0.4,
+   "percent_of_time_on": 0.47,
+   "hive_days": 1213.0
+  },
+  {
+   "slack_c": 0.5,
+   "threshold_ch": 4.0,
+   "alarms_per_hive_30_days": 0.25,
+   "percent_of_time_on": 0.26,
+   "hive_days": 1213.0
+  },
+  {
+   "slack_c": 0.5,
+   "threshold_ch": 6.0,
+   "alarms_per_hive_30_days": 0.12,
+   "percent_of_time_on": 0.13,
+   "hive_days": 1213.0
+  },
+  {
+   "slack_c": 0.5,
+   "threshold_ch": 8.0,
+   "alarms_per_hive_30_days": 0.05,
+   "percent_of_time_on": 0.07,
+   "hive_days": 1213.0
+  },
+  {
+   "slack_c": 0.75,
+   "threshold_ch": 1.0,
+   "alarms_per_hive_30_days": 0.79,
+   "percent_of_time_on": 0.65,
+   "hive_days": 1213.0
+  },
+  {
+   "slack_c": 0.75,
+   "threshold_ch": 2.0,
+   "alarms_per_hive_30_days": 0.35,
+   "percent_of_time_on": 0.29,
+   "hive_days": 1213.0
+  },
+  {
+   "slack_c": 0.75,
+   "threshold_ch": 3.0,
+   "alarms_per_hive_30_days": 0.25,
+   "percent_of_time_on": 0.2,
+   "hive_days": 1213.0
+  },
+  {
+   "slack_c": 0.75,
+   "threshold_ch": 4.0,
+   "alarms_per_hive_30_days": 0.17,
+   "percent_of_time_on": 0.14,
+   "hive_days": 1213.0
+  },
+  {
+   "slack_c": 0.75,
+   "threshold_ch": 6.0,
+   "alarms_per_hive_30_days": 0.1,
+   "percent_of_time_on": 0.09,
+   "hive_days": 1213.0
+  },
+  {
+   "slack_c": 0.75,
+   "threshold_ch": 8.0,
+   "alarms_per_hive_30_days": 0.05,
+   "percent_of_time_on": 0.06,
+   "hive_days": 1213.0
+  },
+  {
+   "slack_c": 1.0,
+   "threshold_ch": 1.0,
+   "alarms_per_hive_30_days": 0.47,
+   "percent_of_time_on": 0.32,
+   "hive_days": 1213.0
+  },
+  {
+   "slack_c": 1.0,
+   "threshold_ch": 2.0,
+   "alarms_per_hive_30_days": 0.25,
+   "percent_of_time_on": 0.18,
+   "hive_days": 1213.0
+  },
+  {
+   "slack_c": 1.0,
+   "threshold_ch": 3.0,
+   "alarms_per_hive_30_days": 0.2,
+   "percent_of_time_on": 0.14,
+   "hive_days": 1213.0
+  },
+  {
+   "slack_c": 1.0,
+   "threshold_ch": 4.0,
+   "alarms_per_hive_30_days": 0.1,
+   "percent_of_time_on": 0.09,
+   "hive_days": 1213.0
+  },
+  {
+   "slack_c": 1.0,
+   "threshold_ch": 6.0,
+   "alarms_per_hive_30_days": 0.07,
+   "percent_of_time_on": 0.06,
+   "hive_days": 1213.0
+  },
+  {
+   "slack_c": 1.0,
+   "threshold_ch": 8.0,
+   "alarms_per_hive_30_days": 0.02,
+   "percent_of_time_on": 0.03,
+   "hive_days": 1213.0
+  }
+ ],
+ "test": {
+  "node_alarm": {
+   "false_alarms": {
+    "alarms_per_hive_30_days": 0.5,
+    "percent_of_time_on": 0.52,
+    "hive_days": 1248.5
+   },
+   "added_cooling": {
+    "step_1C": {
+     "events": 136,
+     "already_in_alarm": 0,
+     "detected_within_24h_percent": 90.4,
+     "median_delay_h": 7.51
+    },
+    "step_2C": {
+     "events": 126,
+     "already_in_alarm": 1,
+     "detected_within_24h_percent": 100.0,
+     "median_delay_h": 2.06
+    },
+    "step_3C": {
+     "events": 136,
+     "already_in_alarm": 0,
+     "detected_within_24h_percent": 100.0,
+     "median_delay_h": 1.19
+    },
+    "ramp_0.1C_per_h": {
+     "events": 130,
+     "already_in_alarm": 1,
+     "detected_within_24h_percent": 99.2,
+     "median_delay_h": 14.18
+    },
+    "dead_colony_goes_quiet": "0 of 18"
+   }
+  },
+  "fixed_baseline": {
+   "false_alarms": {
+    "alarms_per_hive_30_days": 3.1,
+    "percent_of_time_on": 36.42,
+    "hive_days": 1248.5
+   },
+   "added_cooling": {
+    "step_1C": {
+     "events": 95,
+     "already_in_alarm": 41,
+     "detected_within_24h_percent": 100.0,
+     "median_delay_h": 0.53
+    },
+    "step_2C": {
+     "events": 81,
+     "already_in_alarm": 46,
+     "detected_within_24h_percent": 100.0,
+     "median_delay_h": 0.13
+    },
+    "step_3C": {
+     "events": 91,
+     "already_in_alarm": 45,
+     "detected_within_24h_percent": 100.0,
+     "median_delay_h": 0.12
+    },
+    "ramp_0.1C_per_h": {
+     "events": 92,
+     "already_in_alarm": 39,
+     "detected_within_24h_percent": 100.0,
+     "median_delay_h": 6.72
+    },
+    "dead_colony_goes_quiet": "18 of 18"
+   }
+  },
+  "rolling_24_samples": {
+   "false_alarms": {
+    "alarms_per_hive_30_days": 2.04,
+    "percent_of_time_on": 0.07,
+    "hive_days": 1248.5
+   },
+   "added_cooling": {
+    "step_1C": {
+     "events": 136,
+     "already_in_alarm": 0,
+     "detected_within_24h_percent": 90.4,
+     "median_delay_h": 2.12
+    },
+    "step_2C": {
+     "events": 127,
+     "already_in_alarm": 0,
+     "detected_within_24h_percent": 100.0,
+     "median_delay_h": 0.88
+    },
+    "step_3C": {
+     "events": 136,
+     "already_in_alarm": 0,
+     "detected_within_24h_percent": 100.0,
+     "median_delay_h": 0.61
+    },
+    "ramp_0.1C_per_h": {
+     "events": 131,
+     "already_in_alarm": 0,
+     "detected_within_24h_percent": 61.8,
+     "median_delay_h": 15.84
+    },
+    "dead_colony_goes_quiet": "18 of 18"
+   }
+  }
+ },
+ "synthetic_daily_cycle_0.3C": {
+  "10 s": {
+   "fixed_baseline": {
+    "healthy_percent_of_time_on": 62.8,
+    "hours_on_after_6h_dip_of_1C": 124.8
+   },
+   "node_alarm": {
+    "healthy_percent_of_time_on": 0.0,
+    "hours_on_after_6h_dip_of_1C": 0.0
+   }
+  },
+  "5 min": {
+   "fixed_baseline": {
+    "healthy_percent_of_time_on": 55.1,
+    "hours_on_after_6h_dip_of_1C": 120.9
+   },
+   "node_alarm": {
+    "healthy_percent_of_time_on": 0.0,
+    "hours_on_after_6h_dip_of_1C": 0.0
+   }
+  },
+  "15 min": {
+   "fixed_baseline": {
+    "healthy_percent_of_time_on": 45.1,
+    "hours_on_after_6h_dip_of_1C": 116.0
+   },
+   "node_alarm": {
+    "healthy_percent_of_time_on": 0.0,
+    "hours_on_after_6h_dip_of_1C": 0.0
+   }
+  }
+ }
+}

@@ -1,0 +1,83 @@
+{
+ "provenance": "SIMULATION, instruction-level emulation with the Cortex-M4 cycle table",
+ "hardware": "NOT_TESTED",
+ "not_included": [
+  "flash cache misses",
+  "DMA and bus stalls",
+  "interrupts",
+  "microphone driver (not written)"
+ ],
+ "compiler": "arm-none-eabi-gcc 7.2.1 -O2",
+ "clock_hz": 64000000.0,
+ "output_check": "the eight telemetry bytes match the Python reference within one code",
+ "kernels": [
+  {
+   "what": "512-point real FFT alone",
+   "instructions": 24959,
+   "cycles": [
+    30548,
+    41583
+   ],
+   "ms_at_64_MHz": [
+    0.4773,
+    0.6497
+   ]
+  },
+  {
+   "what": "64 ms of audio: 31-tap FIR, decimation by 4, one windowed 512-point FFT, eight bands",
+   "instructions": 161712,
+   "cycles": [
+    204969,
+    256871
+   ],
+   "ms_at_64_MHz": [
+    3.2026,
+    4.0136
+   ]
+  },
+  {
+   "what": "final normalisation to eight bytes",
+   "instructions": 439,
+   "cycles": [
+    850,
+    989
+   ],
+   "ms_at_64_MHz": [
+    0.0133,
+    0.0155
+   ]
+  },
+  {
+   "what": "small network (exported weights)",
+   "instructions": 2697,
+   "cycles": [
+    4200,
+    5227
+   ],
+   "ms_at_64_MHz": [
+    0.0656,
+    0.0817
+   ]
+  },
+  {
+   "what": "brood alarm update",
+   "instructions": 114,
+   "cycles": [
+    191,
+    270
+   ],
+   "ms_at_64_MHz": [
+    0.003,
+    0.0042
+   ]
+  }
+ ],
+ "processor_share_for_continuous_audio_percent": [
+  5.0,
+  6.27
+ ],
+ "static_bytes": {
+  "code_and_tables": 16792,
+  "ram": 12688
+ }
+}

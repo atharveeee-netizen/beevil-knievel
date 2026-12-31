@@ -1,0 +1,120 @@
+{
+ "provenance": "CALCULATED from data-sheet ranges and assumptions",
+ "hardware": "NOT_TESTED",
+ "warning": "The bench firmware does not sleep or switch its sensors off, so these figures do not describe it.",
+ "inputs": {
+  "sleep_current_uA": {
+   "low": 3.0,
+   "typical": 5.0,
+   "high": 30.0,
+   "note": "2 uA module typical plus an unmeasured base board"
+  },
+  "co2_shot_mAs": {
+   "low": 75.0,
+   "typical": 90.0,
+   "high": 110.0,
+   "note": "SCD41, one single shot"
+  },
+  "ds18b20_mAs": {
+   "low": 3.0,
+   "typical": 3.75,
+   "high": 5.6,
+   "note": "five probes, 1.0 mA typical, 1.5 mA maximum, 0.75 s"
+  },
+  "bme688_mAs": {
+   "low": 1.2,
+   "typical": 1.8,
+   "high": 2.7,
+   "note": "gas heater"
+  },
+  "scale_mAs": {
+   "low": 2.5,
+   "typical": 3.6,
+   "high": 5.0,
+   "note": "HX711 and bridge"
+  },
+  "audio_mAs": {
+   "low": 3.8,
+   "typical": 4.7,
+   "high": 7.0,
+   "note": "microphone and processor for 1 s"
+  },
+  "processor_mAs": {
+   "low": 0.7,
+   "typical": 0.99,
+   "high": 1.6,
+   "note": "housekeeping"
+  },
+  "transmit_current_mA": {
+   "low": 45.0,
+   "typical": 60.0,
+   "high": 92.0,
+   "note": "SX1262 data sheet at +14 dBm to module value at +17 dBm"
+  },
+  "usable_capacity_mAh": {
+   "low": 2000.0,
+   "typical": 2400.0,
+   "high": 2600.0,
+   "note": "18650 cell, less in the cold"
+  },
+  "self_discharge_per_month": {
+   "low": 0.01,
+   "typical": 0.02,
+   "high": 0.04,
+   "note": "share of capacity"
+  }
+ },
+ "policies": {
+  "CO2 every 5 min": {
+   "days_typical": 229,
+   "days_90_percent_range": [
+    183,
+    241
+   ],
+   "average_current_uA_90_percent_range": [
+    348,
+    431
+   ],
+   "days_swing_by_input": {
+    "co2_shot_mAs": 60,
+    "usable_capacity_mAh": 49,
+    "self_discharge_per_month": 49,
+    "sleep_current_uA": 13
+   }
+  },
+  "CO2 every 30 min": {
+   "days_typical": 536,
+   "days_90_percent_range": [
+    388,
+    560
+   ],
+   "average_current_uA_90_percent_range": [
+    120,
+    149
+   ],
+   "days_swing_by_input": {
+    "self_discharge_per_month": 258,
+    "usable_capacity_mAh": 89,
+    "sleep_current_uA": 69,
+    "co2_shot_mAs": 55
+   }
+  },
+  "no CO2 sensor": {
+   "days_typical": 732,
+   "days_90_percent_range": [
+    493,
+    779
+   ],
+   "average_current_uA_90_percent_range": [
+    72,
+    96
+   ],
+   "days_swing_by_input": {
+    "self_discharge_per_month": 477,
+    "sleep_current_uA": 124,
+    "usable_capacity_mAh": 98,
+    "transmit_current_mA": 63
+   }
+  }
+ }
+}

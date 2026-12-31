@@ -10,12 +10,12 @@ Available steps:
     spec        Generate C headers, Python structs, and TeX spec from spec/beevil_spec.yaml
     data        Download/ingest public datasets (D1–D4) into data/
     audit       Run forensic data audit, confound matrix, and duplicate checks
-    splits      Generate and freeze StratifiedGroupKFold splits (hashes to paper_q1/splits/)
-    features    Compute firmware-faithful audio features & verify CMSIS-DSP golden vectors
-    train       Train benchmark models (T1–T4) following strict non-leakage protocol
-    quantize    Export models to INT8 TFLM and C headers
-    eval        Evaluate models on outer test sets & write paper_q1/results/main_results.json
-    stats       Compute statistical significance tests (Friedman-Nemenyi, bootstrap CIs)
+    splits      Check the frozen splits (read only)
+    features    Rebuild the inspection table and check the reference DSP on test tones
+    train       Fit and score the benchmark models, write main_results.json
+    quantize    Quantize the small network to INT8 and write its C header
+    study       Run the microphone study (paper_q1/results/sensor_study.json, about 30 minutes)
+    stats       Compare the benchmark models (corrected t-test, Friedman, bootstrap)
     figures     Generate all publication figures from JSON results
     numbers     Generate paper_q1/manuscript/numbers.tex macros from results JSON
     paper       Compile the LaTeX manuscript (PDF generation)
@@ -59,7 +59,6 @@ def step_setup(args: argparse.Namespace) -> int:
         REPO_ROOT / "paper_q1" / "bench_raw",
         REPO_ROOT / "paper_q1" / "runs",
         REPO_ROOT / "data",
-        REPO_ROOT / "archive" / "ai_generated",
     ]
     for d in req_dirs:
         d.mkdir(parents=True, exist_ok=True)
@@ -111,26 +110,24 @@ def step_audit(args: argparse.Namespace) -> int:
 
 
 def step_splits(args: argparse.Namespace) -> int:
-    """Generate and freeze outer CV splits using StratifiedGroupKFold."""
-    print("=== [paper_q1] Step: splits ===")
-    from paper_q1.split_generator import freeze_splits
-    return freeze_splits(REPO_ROOT / "paper_q1" / "splits")
+    """Check the frozen splits. They are never rewritten."""
+    from paper_q1.split_generator import verify_splits
+    return verify_splits(REPO_ROOT / "paper_q1" / "splits")
 
 
 def step_features(args: argparse.Namespace) -> int:
-    """Compute firmware-faithful audio features & run golden vector tests."""
-    print("=== [paper_q1] Step: features ===")
+    """Rebuild the inspection table from the raw telemetry and check the reference DSP on test tones."""
+    from paper_q1.features.mspb_feature_builder import extract_mspb_7day_features
     from paper_q1.feature_engine import test_feature_parity
+    extract_mspb_7day_features(REPO_ROOT / "data", None, REPO_ROOT / "data" / "processed" / "mspb_colony_strength_features.csv")
     return test_feature_parity(REPO_ROOT / "paper_q1" / "results")
 
 
 def step_train(args: argparse.Namespace) -> int:
-    """Train models according to frozen preregistered protocol."""
+    """Fit and score the benchmark models on the frozen folds."""
     print("=== [paper_q1] Step: train ===")
     # Phase gate: check if splits and golden vectors exist
-    splits_file = REPO_ROOT / "paper_q1" / "splits" / "splits_seed0.json"
-    if not splits_file.exists():
-        print("  [ERROR] Cannot start training before Phase 3 splits are frozen.")
+    if step_splits(args) != 0:
         return 1
     from paper_q1.train_engine import run_training
     return run_training()
@@ -143,11 +140,11 @@ def step_quantize(args: argparse.Namespace) -> int:
     return export_quantized()
 
 
-def step_eval(args: argparse.Namespace) -> int:
-    """Evaluate models on outer test sets & write main_results.json."""
-    print("=== [paper_q1] Step: eval ===")
-    from paper_q1.eval_engine import run_evaluation
-    return run_evaluation()
+def step_study(args: argparse.Namespace) -> int:
+    """Run the microphone study behind the sensors paper (needs the raw MSPB file)."""
+    print("=== [paper_q1] Step: study ===")
+    from paper_q1.sensor_study import main as study
+    return study(["study", "all"])
 
 
 def step_stats(args: argparse.Namespace) -> int:
@@ -191,6 +188,8 @@ def step_numbers(args: argparse.Namespace) -> int:
     count = 0
     if results_dir.exists():
         for json_file in sorted(results_dir.glob("*.json")):
+            if json_file.name == "sensor_study.json":  # has its own generator, paper_q1/sensor_paper.py
+                continue
             try:
                 data = json.loads(json_file.read_text(encoding="utf-8"))
                 prefix = "".join(p.capitalize() for p in json_file.stem.split("_") if p)
@@ -220,19 +219,16 @@ def step_numbers(args: argparse.Namespace) -> int:
     model_mappings = [
         ("FloorMajority", "FloorMajority"),
         ("FloorStratified", "FloorStratified"),
-        ("RepoHeuristicVOne", "RepoHeuristicVOne"),
+        ("TemperatureRule", "TemperatureRule"),
         ("FZeroLogisticRegression", "FZeroLogisticRegression"),
         ("FZeroRandomForest", "FZeroRandomForest"),
         ("FZeroHistGradientBoosting", "FZeroHistgradientboosting"),
         ("FZeroHistgradientboosting", "FZeroHistgradientboosting"),
         ("FZeroMlp", "FZeroMlp"),
-        ("LiteratureMfccSvm", "SvmRbfOnFZero"),
-        ("NeuralDsCnn", "FZeroDeepMlp"),
         ("SvmRbfOnFZero", "SvmRbfOnFZero"),
         ("FZeroDeepMlp", "FZeroDeepMlp"),
         ("MultiModalFusionEarly", "MultimodalFusionEarly"),
         ("MultimodalFusionEarly", "MultimodalFusionEarly"),
-        ("HiveAdaptiveNorm", "HiveAdaptiveNorm"),
     ]
     for user_model, src_model in model_mappings:
         aliases[f"MainResultsModelSummaries{user_model}FOneMacroMean"] = f"\\csname MainResultsModelSummaries{src_model}MacroFOneMean\\endcsname"
@@ -256,29 +252,23 @@ def step_numbers(args: argparse.Namespace) -> int:
 
 
 def step_paper(args: argparse.Namespace) -> int:
-    """Compile LaTeX manuscript to PDF."""
-    print("=== [paper_q1] Step: paper ===")
-    manuscript_dir = REPO_ROOT / "paper_q1" / "manuscript"
-    tex_file = manuscript_dir / "main.tex"
-    if not tex_file.exists():
-        print(f"  [ERROR] Manuscript file {tex_file} not yet created.")
-        return 1
-    # Check for tectonic or pdflatex
+    """Compile the sensors paper and the node manuscript."""
+    import shutil
     import subprocess
-    cmd = ["tectonic", str(tex_file)]
-    try:
-        subprocess.run(cmd, cwd=str(manuscript_dir), check=True)
-        print("  [OK] PDF compiled successfully.")
-        return 0
-    except (subprocess.SubprocessError, FileNotFoundError):
-        print("  [WARN] tectonic not found. Trying pdflatex...")
-        try:
-            subprocess.run(["pdflatex", "-interaction=nonstopmode", "main.tex"], cwd=str(manuscript_dir), check=True)
-            print("  [OK] PDF compiled with pdflatex.")
-            return 0
-        except Exception as e:
-            print(f"  [ERROR] LaTeX compilation failed: {e}")
+    print("=== [paper_q1] Step: paper ===")
+    from paper_q1.sensor_paper import main as sensor_paper
+    sensor_paper()
+    if not shutil.which("latexmk"):
+        print("  [ERROR] latexmk not found. Install a TeX distribution, or upload the folder to Overleaf.")
+        return 1
+    for folder in ("manuscript_leakage", "manuscript"):
+        done = subprocess.run(["latexmk", "-pdf", "-interaction=nonstopmode", "-halt-on-error", "main.tex"],
+                              cwd=REPO_ROOT / "paper_q1" / folder, capture_output=True, text=True, errors="replace")
+        print(f"  [{'OK' if done.returncode == 0 else 'ERROR'}] {folder}/main.pdf")
+        if done.returncode:
+            print(done.stdout[-1500:])
             return 1
+    return 0
 
 
 def step_smoke(args: argparse.Namespace) -> int:
@@ -303,11 +293,6 @@ def step_smoke(args: argparse.Namespace) -> int:
         print(f"    scipy: {scipy.__version__}")
         print(f"    sklearn: {sklearn.__version__}")
         print(f"    pydantic: {pydantic.__version__}")
-        try:
-            import torch
-            print(f"    torch: {torch.__version__} (CUDA available: {torch.cuda.is_available()})")
-        except ImportError:
-            print("    torch: not installed (optional in lightweight CI environment)")
     except ImportError as e:
         print(f"  [FAIL] Missing library: {e}")
         return 1
@@ -346,7 +331,7 @@ def step_smoke(args: argparse.Namespace) -> int:
         return pytest_rc
     print("    pytest passed successfully.")
 
-    print("\n[paper_q1] Smoke test PASSED. Phase 0 acceptance criteria met.")
+    print("\n[paper_q1] Smoke test PASSED. ")
     return 0
 
 
@@ -358,12 +343,12 @@ def step_all(args: argparse.Namespace) -> int:
         step_spec,
         step_data,
         step_audit,
-        step_splits,
         step_features,
+        step_splits,
         step_train,
         step_quantize,
-        step_eval,
         step_stats,
+        step_study,
         step_figures,
         step_numbers,
         step_paper,
@@ -401,7 +386,7 @@ def step_readme(args: argparse.Namespace) -> int:
     model_display_names = {
         "Floor_Majority": "Floor: Majority Class",
         "Floor_Stratified": "Floor: Stratified Random",
-        "Repo_Heuristic_V1": "Repo Heuristic V1",
+        "Temperature_Rule": "Temperature rule (34 C)",
         "F0_Logistic_Regression": "F0: Logistic Regression",
         "F0_Random_Forest": "F0: Random Forest",
         "F0_HistGradientBoosting": "F0: HistGradientBoosting",
@@ -409,8 +394,6 @@ def step_readme(args: argparse.Namespace) -> int:
         "SVM_RBF_on_F0": "SVM (RBF on F0)",
         "F0_Deep_MLP": "Deep MLP",
         "MultiModal_Fusion_Early": "**Multi-Modal Early Fusion**",
-        "MultiModal_Early_Fusion": "**Multi-Modal Early Fusion**",
-        "Hive_Adaptive_Norm": "Hive-Adaptive Normalization",
     }
 
     for m_key, disp_name in model_display_names.items():
@@ -524,7 +507,7 @@ def main() -> int:
         "features": step_features,
         "train": step_train,
         "quantize": step_quantize,
-        "eval": step_eval,
+        "study": step_study,
         "stats": step_stats,
         "figures": step_figures,
         "numbers": step_numbers,

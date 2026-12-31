@@ -23,6 +23,11 @@ from sklearn.metrics import balanced_accuracy_score
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
+def make_edge_mlp():
+    """The network that is scored in main_results.json, quantized here and exported to the firmware."""
+    return MLPClassifier(hidden_layer_sizes=(16, 8), max_iter=250, random_state=42)
+
+
 def quantize_symmetric_int8(weights: np.ndarray) -> Tuple[np.ndarray, float]:
     """
     Symmetric INT8 quantization:
@@ -76,10 +81,10 @@ def generate_c_header(
         f"#define TINYML_MLP_NUM_CLASSES  {num_classes}",
         "",
         "// Feature Standardizer Mean & Scale",
-        "static const float TINYML_SCALER_MEAN[16] = {",
+        f"static const float TINYML_SCALER_MEAN[{num_inputs}] = {{",
         "    " + ", ".join(f"{x:.4f}f" for x in scaler_mean),
         "};",
-        "static const float TINYML_SCALER_SCALE[16] = {",
+        f"static const float TINYML_SCALER_SCALE[{num_inputs}] = {{",
         "    " + ", ".join(f"{x:.4f}f" for x in scaler_scale),
         "};",
         "",
@@ -123,7 +128,7 @@ def generate_c_header(
         "        x_norm[i] = (raw_inputs[i] - TINYML_SCALER_MEAN[i]) / TINYML_SCALER_SCALE[i];",
         "    }",
         "",
-        "    // Layer 1 (16 -> 16)",
+        f"    // Layer 1 ({num_inputs} -> {l1_nodes})",
         f"    float h1[{l1_nodes}];",
         f"    for (int j = 0; j < {l1_nodes}; j++) {{",
         "        float acc = 0.0f;",
@@ -145,7 +150,7 @@ def generate_c_header(
         "        h2[j] = (acc > 0.0f) ? acc : 0.0f; // ReLU",
         "    }",
         "",
-        "    // Layer 3 Output (8 -> 2)",
+        f"    // Output ({l2_nodes} -> {num_classes})",
         f"    float logits[{num_classes}];",
         f"    for (int j = 0; j < {num_classes}; j++) {{",
         "        float acc = 0.0f;",
@@ -155,7 +160,8 @@ def generate_c_header(
         f"        logits[j] = acc * {s_w2:.6f}f + TINYML_B3[j];",
         "    }",
         "",
-        "    return (logits[1] > logits[0]) ? 1 : 0;",
+        # one output: its sign is the class. Reading logits[1] here was out of bounds.
+        "    return logits[0] > 0.0f ? 1 : 0;" if num_classes == 1 else "    return (logits[1] > logits[0]) ? 1 : 0;",
         "}",
         "",
         "#ifdef __cplusplus",
@@ -193,11 +199,12 @@ def export_quantized() -> int:
 
     print(f"Evaluating FP32 vs Symmetric INT8 across all 15 outer folds...")
 
-    # We also keep the model trained on seed_0 fold_0 for header export
-    best_weights = None
-    best_biases = None
-    best_scales = None
-    best_scaler = None
+    # The exported network has the same settings and is fitted on all rows. The fold scores
+    # below estimate how it does on unseen hives. It has no held-out score of its own.
+    best_scaler = StandardScaler().fit(X_f0)
+    final = make_edge_mlp().fit(best_scaler.transform(X_f0), y)
+    best_weights, best_biases = final.coefs_, final.intercepts_
+    best_scales = [quantize_symmetric_int8(w)[1] for w in best_weights]
 
     for seed_key in ["seed_0", "seed_1", "seed_2"]:
         for f in splits_data["splits_by_seed"][seed_key]:
@@ -208,7 +215,7 @@ def export_quantized() -> int:
             X_tr = scaler.fit_transform(X_f0[tr_idx])
             X_te = scaler.transform(X_f0[te_idx])
 
-            mlp = MLPClassifier(hidden_layer_sizes=(16, 8), max_iter=250, random_state=42)
+            mlp = make_edge_mlp()
             mlp.fit(X_tr, y[tr_idx])
 
             # FP32 evaluation
@@ -229,12 +236,6 @@ def export_quantized() -> int:
             else:
                 int8_pred = np.argmax(logits, axis=1)
             int8_scores.append(float(balanced_accuracy_score(y[te_idx], int8_pred)))
-
-            if best_weights is None:
-                best_weights = [w.copy() for w in mlp.coefs_]
-                best_biases = [b.copy() for b in mlp.intercepts_]
-                best_scales = [s0, s1, s2]
-                best_scaler = scaler
 
     mean_fp32 = float(np.mean(fp32_scores))
     mean_int8 = float(np.mean(int8_scores))
@@ -258,7 +259,7 @@ def export_quantized() -> int:
     w_bytes = sum(w.size for w in best_weights)  # 1 byte per INT8 weight
     b_bytes = sum(b.size * 4 for b in best_biases)  # 4 bytes per float bias
     total_flash_bytes = w_bytes + b_bytes + len(best_scaler.mean_) * 4 * 2
-    ram_scratch_bytes = (16 + 16 + 8 + 2) * 4  # activations float buffer (168 bytes)
+    ram_scratch_bytes = (best_weights[0].shape[0] + sum(w.shape[1] for w in best_weights)) * 4  # float activations
 
     print(f"  Memory Footprint:")
     print(f"    Flash Usage (Weights, Biases, Scaler): {total_flash_bytes} Bytes ({total_flash_bytes / 1024:.2f} KB) (Budget: 128 KB)")
@@ -269,10 +270,10 @@ def export_quantized() -> int:
             "title": "Beevil Knievel TinyML Quantization & Memory Audit",
             "provenance": "ANALYTICAL_MODEL",
             "build_artifact_provenance": "BUILD_ARTIFACT",
-            "architecture": "MLP (16 -> 16 -> 8 -> 2)",
+            "architecture": "MLP (" + " -> ".join(str(n) for n in [best_weights[0].shape[0]] + [w.shape[1] for w in best_weights]) + ")",
             "quantization_scheme": "Symmetric INT8 (weights) / Float32 (biases and activations)",
-            "evaluation_protocol": "Protocol P-A (15 Outer Folds on Unseen Hives)",
-            "date": "2026-10-23"
+            "evaluation_protocol": "15 frozen folds, unseen hives",
+            "note": "Sizes are computed from the array shapes. Nothing was timed or measured on a board, and the firmware does not call this model."
         },
         "accuracy": {
             "fp32_balanced_accuracy": round(mean_fp32, 4),
