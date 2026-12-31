@@ -54,7 +54,7 @@ def macros(d):
     m["SeasonOverBands"], m["SeasonOverBandsci"] = f2(C["round_minus_bands"]["median"]["macro_f1"]["value"]), ci(C["round_minus_bands"]["median"]["macro_f1"])
     m["LeakCost"], m["LeakCostci"] = f2(C["floor8_minus_bands"]["median"]["macro_f1"]["value"]), ci(C["floor8_minus_bands"]["median"]["macro_f1"])
     ex = [C["random_minus_hive"][s]["median"]["macro_f1"]["value"] for s in ("climate", "climate_bands", "bins", "bands")]
-    m["RandomGapLo"], m["RandomGapHi"] = signed(min(ex)), signed(max(ex))
+    m["RandomGapLo"], m["RandomGapHi"] = f"{min(ex):.3f}", f"{max(ex):.3f}"
     for lab, name in (("0", "Zero"), ("3", "Three"), ("6", "Six"), ("uniform3", "Datasheet")):
         for s, n in (("bins", "Bins"), ("floor8", "Leaky")):
             m[f"Gain{n}{name}"] = f2(G[s][lab]["median"])
