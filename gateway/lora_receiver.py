@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from queue import Full, Queue
 from threading import Event, Thread
 import json
+import os
 import logging
 from typing import Dict, Any, Optional
 import urllib.request
@@ -85,7 +86,7 @@ def forward_to_gateway_api(payload_dict: Dict[str, Any]) -> bool:
         req = urllib.request.Request(
             GATEWAY_API_URL,
             data=data_json,
-            headers={"Content-Type": "application/json"}
+            headers={"Content-Type": "application/json", "X-API-Key": os.getenv("BEEVIL_API_KEY", "")}
         )
         with urllib.request.urlopen(req, timeout=3.0) as resp:
             if resp.status == 200:
@@ -231,7 +232,9 @@ if __name__ == "__main__":
     parser.add_argument("--version", type=int, choices=[1, 2])
     parser.add_argument("--rssi", choices=["on", "off", "auto"], default="auto")
     parser.add_argument("--gap-ms", type=float, default=20)
-    parser.add_argument("--crc16", action="store_true", help="Require a CCITT-FALSE trailer before optional RSSI")
+    parser.add_argument("--crc16", action=argparse.BooleanOptionalAction, default=True,
+                        help="Require a CCITT-FALSE trailer before the optional RSSI byte (default). "
+                             "Use --no-crc16 only for senders that cannot append it.")
     args = parser.parse_args()
     run_lora_listener(args.port, args.baud, args.gap_ms/1000, version=args.version, crc16=args.crc16,
                       rssi={"auto": None, "on": True, "off": False}[args.rssi])

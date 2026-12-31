@@ -65,7 +65,8 @@ def count(sql, *args):
 def live_client(tmp_path, monkeypatch):
     monkeypatch.setattr(server, "DB_PATH", tmp_path / "live.db")
     monkeypatch.setattr(server, "BEEVIL_DEMO_MODE", False)
-    with TestClient(server.app) as client:
+    monkeypatch.setattr(server, "BEEVIL_API_KEY", "test-key")
+    with TestClient(server.app, headers={"X-API-Key": "test-key"}) as client:
         yield client
 
 
@@ -187,8 +188,7 @@ def test_hive_detail_survives_a_frame_with_missing_sensors(demo_client):
     r = demo_client.get("/api/v1/hives/7")
     assert r.status_code == 200
     body = r.json()
-    assert body["varroa_analytics"]["status"] == "INSUFFICIENT_DATA"
-    assert body["honey_forecast"]["status"] == "INSUFFICIENT_DATA"
+    assert "varroa_analytics" not in body and "honey_forecast" not in body
 
 
 # ---------------------------------------------------------------------------
@@ -216,6 +216,7 @@ def test_legacy_not_null_database_is_migrated_in_place(tmp_path, monkeypatch):
     conn.close()
 
     monkeypatch.setattr(server, "DB_PATH", db)
+    monkeypatch.setattr(server, "BEEVIL_API_KEY", "test-key")
     monkeypatch.setattr(server, "BEEVIL_DEMO_MODE", False)
     server.init_database()
 
@@ -227,7 +228,7 @@ def test_legacy_not_null_database_is_migrated_in_place(tmp_path, monkeypatch):
     assert conn.execute("SELECT name FROM sqlite_master WHERE name='telemetry_legacy'").fetchone() is None
     conn.close()
 
-    with TestClient(server.app) as client:
+    with TestClient(server.app, headers={"X-API-Key": "test-key"}) as client:
         assert post(client).status_code == 200  # a sentinel frame no longer violates NOT NULL
 
 

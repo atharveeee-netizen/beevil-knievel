@@ -60,12 +60,19 @@ fi
 $INSTALL_DIR/venv/bin/pip install --upgrade pip
 $INSTALL_DIR/venv/bin/pip install \
     fastapi \
-    uvicorn \
+    "uvicorn[standard]" \
     pydantic \
     numpy \
     pyserial \
-    spidev \
-    torch --extra-index-url https://download.pytorch.org/whl/cpu
+    spidev
+
+# Secret that the radio service sends with every reading. Kept outside the repository.
+install -d -m 750 /etc/beevil
+touch /etc/beevil/gateway.env
+grep -q '^BEEVIL_API_KEY=' /etc/beevil/gateway.env || echo "BEEVIL_API_KEY=$(openssl rand -hex 32)" >> /etc/beevil/gateway.env
+grep -q '^BEEVIL_DEMO_MODE=' /etc/beevil/gateway.env || echo "BEEVIL_DEMO_MODE=false" >> /etc/beevil/gateway.env
+grep -q '^BEEVIL_API_HOST=' /etc/beevil/gateway.env || echo "BEEVIL_API_HOST=127.0.0.1" >> /etc/beevil/gateway.env  # nginx is the public side
+chmod 640 /etc/beevil/gateway.env
 
 echo "🌐 Step 4: Configuring Nginx Reverse Proxy..."
 cp $INSTALL_DIR/gateway/nginx/beevil.conf /etc/nginx/sites-available/beevil.conf
@@ -78,8 +85,9 @@ cp $INSTALL_DIR/gateway/systemd/*.service /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable beevil-gateway.service
 systemctl enable beevil-lora.service
-systemctl enable beevil-telegram.service
+# beevil-telegram.service stays disabled: the gateway already sends each alert once.
 systemctl restart beevil-gateway.service
+systemctl restart beevil-lora.service
 
 echo "================================================================="
 echo "🎉 PROVISIONING COMPLETE! BEEVIL KNIEVEL EDGE GATEWAY IS LIVE!"

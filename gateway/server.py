@@ -31,7 +31,9 @@ if hasattr(sys.stderr, 'reconfigure'):
     except Exception:
         pass
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Query, BackgroundTasks
+import hmac
+
+from fastapi import Depends, FastAPI, Header, WebSocket, WebSocketDisconnect, HTTPException, Query, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 import uvicorn
@@ -50,11 +52,14 @@ except ImportError:
 BASE_DIR = Path(__file__).resolve().parent
 REPO_ROOT = BASE_DIR.parent
 DB_PATH = Path(os.getenv("BEEVIL_DB_PATH", str(BASE_DIR / "beevil_telemetry.db")))
-MODEL_PATH = Path(os.getenv("BEEVIL_MODEL_PATH", str(REPO_ROOT / "Cloud Model" / "beevil_fusion_net_edge_torchscript.pt")))
+MODEL_PATH = Path(os.getenv("BEEVIL_MODEL_PATH", str(BASE_DIR / "models" / "fusion_net.pt")))
 NORM_PARAMS_PATH = REPO_ROOT / "TinyML Model" / "norm_params.json"
-BEEVIL_DEMO_MODE = os.getenv("BEEVIL_DEMO_MODE", "true").lower() in ("true", "1", "yes")
+# Live by default: demo mode fills an empty database with 100 invented hives.
+BEEVIL_DEMO_MODE = os.getenv("BEEVIL_DEMO_MODE", "false").lower() in ("true", "1", "yes")
 BEEVIL_API_HOST = os.getenv("BEEVIL_API_HOST", "0.0.0.0")
 BEEVIL_API_PORT = int(os.getenv("BEEVIL_API_PORT", "8000"))
+# Shared secret for posting readings. Mandatory in live mode, optional in demo mode.
+BEEVIL_API_KEY = os.getenv("BEEVIL_API_KEY", "")
 
 CORS_ORIGINS_RAW = os.getenv("BEEVIL_CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000,http://localhost:8000,http://127.0.0.1:8000")
 CORS_ORIGINS = [orig.strip() for orig in CORS_ORIGINS_RAW.split(",") if orig.strip()]
@@ -361,6 +366,7 @@ class EdgeDiagnosticEngine:
             tilt_score = round(min(0.999, 0.85 + (safe_tilt / 90.0) * 0.14), 3)
             return {
                 "diagnosis": "TAMPER_THEFT",
+                "basis": "tilt",
                 "class_id": 7,
                 "confidence": tilt_score,
                 "decision_score": tilt_score,
@@ -376,6 +382,7 @@ class EdgeDiagnosticEngine:
             class_id = DIAGNOSTIC_CLASSES.index(diagnosis_label)
             return {
                 "diagnosis": diagnosis_label,
+                "basis": "node_flag",
                 "class_id": class_id,
                 "confidence": cusum_score,
                 "decision_score": cusum_score,
@@ -391,6 +398,7 @@ class EdgeDiagnosticEngine:
             class_id = DIAGNOSTIC_CLASSES.index(diagnosis_label)
             return {
                 "diagnosis": diagnosis_label,
+                "basis": "node_flag",
                 "class_id": class_id,
                 "confidence": swarm_score,
                 "decision_score": swarm_score,
@@ -418,6 +426,7 @@ class EdgeDiagnosticEngine:
                     elapsed_ms = (time.perf_counter() - start_t) * 1000.0
                     return {
                         "diagnosis": DIAGNOSTIC_CLASSES[pred_class],
+                        "basis": "model",
                         "class_id": pred_class,
                         "confidence": round(confidence, 4),
                         "decision_score": round(confidence, 4),
@@ -438,17 +447,21 @@ class EdgeDiagnosticEngine:
         swarm_band_high = audio_present and fft_swarm > 0.65
         queen_band_low = audio_present and fft_queen < 0.18
 
+        basis = "none"
         if brood_core < 31.5:
+            basis = "temperature"
             pred_class = 6 # THERMAL_STRESS
             deficit = 31.5 - brood_core
             decision_score = round(min(0.98, 0.70 + (deficit / 10.0) * 0.25), 3)
         elif swarm_band_high or co2_val > 2800:
             pred_class = 3 # PRE_SWARM_WARNING
+            basis = "co2" if co2_val > 2800 else "acoustic"
             swarm_excess = max(0.0, fft_swarm - 0.65) / 0.35 if audio_present else 0.0
             co2_excess = max(0.0, co2_val - 2800.0) / 4000.0
             decision_score = round(min(0.98, 0.70 + max(swarm_excess, co2_excess) * 0.25), 3)
         elif queen_band_low:
             pred_class = 2 # QUEENLESS_DISTRESS
+            basis = "acoustic"
             queen_deficit = (0.18 - fft_queen) / 0.18
             decision_score = round(min(0.98, 0.70 + queen_deficit * 0.25), 3)
         else:
@@ -472,7 +485,8 @@ class EdgeDiagnosticEngine:
             "decision_score": decision_score,
             "probabilities": probs_dict,
             "inference_ms": round(elapsed_ms, 2),
-            "audio_present": audio_present
+            "audio_present": audio_present,
+            "basis": basis
         }
 
 # Backwards compatibility alias
@@ -583,7 +597,7 @@ def get_all_hives():
 
 @app.get("/api/v1/hives/{hive_id}")
 def get_hive_detail(hive_id: int):
-    """Returns high-resolution telemetry, Varroa mite count, and 7-day honey yield forecast."""
+    """Returns one hive with its recent telemetry and alerts."""
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute("SELECT * FROM hives WHERE hive_id = ?;", (hive_id,))
@@ -610,36 +624,8 @@ def get_hive_detail(hive_id: int):
 
     conn.close()
 
-    # --- MSPB 2.0 & BEEP FORECASTING INTEGRATION ---
-    from gateway.phenotypic_forecaster import phenotypic_forecaster
-    latest = history[0] if history else {}
-
-    def _sensor(key, default):
-        # Nominal demo defaults only when there is no history at all. A column that is NULL means
-        # the sensor is absent or failed, and its value must not be invented.
-        return default if not latest and BEEVIL_DEMO_MODE else latest.get(key)
-
-    core_t = _sensor("brood_core_temp", 34.8)
-    frames = [_sensor(f"frame_t{i}", 33.5) for i in range(1, 6)]
-    voc = _sensor("voc_gas_res", 140.0)
-    co2 = _sensor("co2_ppm", 1200.0)
-    weight = _sensor("weight_kg", 32.5)
-    lux = _sensor("lux", 45000.0)
-    tare = hive["tare_weight_kg"]
-
-    if core_t is None or voc is None or co2 is None or any(f is None for f in frames):
-        varroa_data = {"status": "INSUFFICIENT_DATA", "reason": "needs brood, frame, VOC and CO2 sensors"}
-    else:
-        varroa_data = phenotypic_forecaster.estimate_varroa_load(core_t, frames, voc, co2)
-    if weight is None or lux is None or tare is None:
-        honey_data = {"status": "INSUFFICIENT_DATA", "reason": "needs scale, calibration and light"}
-    else:
-        honey_data = phenotypic_forecaster.forecast_honey_yield(weight, tare, 0.65, lux)
-
     return {
         "hive": dict(hive),
-        "varroa_analytics": varroa_data,
-        "honey_forecast": honey_data,
         "recent_telemetry": history,
         "recent_alerts": alerts
     }
@@ -673,7 +659,17 @@ def get_all_alerts(unresolved_only: bool = True):
     conn.close()
     return {"count": len(rows), "alerts": rows}
 
-@app.post("/api/v1/telemetry")
+def require_sender_key(x_api_key: str = Header(default="")):
+    """Only senders that hold the gateway key may post readings."""
+    if not BEEVIL_API_KEY:
+        if BEEVIL_DEMO_MODE:
+            return
+        raise HTTPException(status_code=503, detail="Set BEEVIL_API_KEY before accepting readings in live mode.")
+    if not hmac.compare_digest(x_api_key.encode(), BEEVIL_API_KEY.encode()):
+        raise HTTPException(status_code=401, detail="Missing or wrong X-API-Key header.")
+
+
+@app.post("/api/v1/telemetry", dependencies=[Depends(require_sender_key)])
 async def ingest_telemetry(payload: TelemetryPayload, background_tasks: BackgroundTasks):
     """
     Ingests a LoRa packet, evaluates available sensor data, logs to DB,
@@ -728,15 +724,11 @@ async def ingest_telemetry(payload: TelemetryPayload, background_tasks: Backgrou
     noise_eval = (noise_filter.evaluate_acoustic_signal(payload.fft_bands) if audio_present
                   else {"is_environmental_noise": False})
     
-    if noise_eval["is_environmental_noise"]:
-        if noise_eval["noise_type"] == "RAIN_CLATTER" and diagnosis in ["PRE_SWARM_WARNING", "ACTIVE_SWARM"]:
-            # Rainstorm on tin roof confused for swarm buzz -> Suppress false alarm!
-            diagnosis = "HEALTHY_NORMAL"
-            confidence = noise_eval["confidence"]
-        elif noise_eval["noise_type"] == "TRACTOR_DIESEL" and (payload.tilt_deg is not None and payload.tilt_deg <= 15.0):
-            # Low frequency engine vibration -> Suppress false anomaly!
-            diagnosis = "HEALTHY_NORMAL"
-            confidence = noise_eval["confidence"]
+    # Machinery or rain may only silence an alarm that came from sound. Temperature, CO2,
+    # tilt and the node's own flags are independent evidence and always stand.
+    if noise_eval["is_environmental_noise"] and ai_result.get("basis") == "acoustic":
+        diagnosis = "HEALTHY_NORMAL"
+        confidence = min(confidence, 0.6)
 
     unavailable = (not audio_present and payload.brood_core_temp is None
                    and payload.co2_ppm is None and diagnosis == "HEALTHY_NORMAL")
@@ -816,6 +808,14 @@ async def ingest_telemetry(payload: TelemetryPayload, background_tasks: Backgrou
             """, (payload.hive_id, now_iso, now_epoch, diagnosis, status, alert_msg, confidence))
             alert_created = True
 
+        # A low battery is a fault of its own, whatever the colony is doing. One open alert is enough.
+        if payload.flags & 0x20 and not cursor.execute(
+                "SELECT 1 FROM alerts WHERE hive_id=? AND alert_type='LOW_BATTERY' AND resolved=0", (payload.hive_id,)).fetchone():
+            cursor.execute("""
+            INSERT INTO alerts (hive_id, timestamp, epoch_sec, alert_type, severity, message, confidence, resolved)
+            VALUES (?, ?, ?, 'LOW_BATTERY', 'WARNING', ?, 1.0, 0);
+            """, (payload.hive_id, now_iso, now_epoch, f"Hive #{payload.hive_id:03d} reports a low battery."))
+
     # Dispatch the notification only after the transaction has committed, and in
     # the background, so a slow or unreachable network never blocks ingestion.
     # If beevil-telegram.service also runs on this host, disable one of the two
@@ -868,4 +868,4 @@ async def websocket_endpoint(websocket: WebSocket):
 if __name__ == "__main__":
     mode_label = "DEMO MODE" if BEEVIL_DEMO_MODE else "LIVE PRODUCTION MODE"
     print(f"[SERVER] Starting Beevil Knievel Linux Edge Gateway Server on {BEEVIL_API_HOST}:{BEEVIL_API_PORT} ({mode_label})...")
-    uvicorn.run("server:app", host=BEEVIL_API_HOST, port=BEEVIL_API_PORT, reload=False, workers=1)
+    uvicorn.run(app, host=BEEVIL_API_HOST, port=BEEVIL_API_PORT)

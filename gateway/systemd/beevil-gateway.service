@@ -6,6 +6,7 @@ After=network.target
 Type=simple
 User=pi
 WorkingDirectory=/home/pi/beevil-knievel
+EnvironmentFile=/etc/beevil/gateway.env
 ExecStart=/home/pi/beevil-knievel/venv/bin/python -m gateway.server
 Restart=always
 RestartSec=3
