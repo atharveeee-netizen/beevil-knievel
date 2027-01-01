@@ -32,6 +32,11 @@ the repository, and four use a process signal that Windows does not have.
 
 The feature table is in the repository, so `train` and later steps work without the download.
 
+### The second dataset
+
+`python -m paper_q1.external_check` trains on MSPB and tests on seven UrBAN hives. It reads
+`data/processed/urban_2021_climate.csv`, which is in the repository, and takes about a minute.
+
 ## Simulations
 
 ```bash
@@ -47,5 +52,5 @@ python paper/analysis/aloha_sim.py                   # packet collisions between
 
 ```bash
 python -m pip install platformio
-pio run -e bench -e field -e receiver
+pio run -e bench -e demo -e field -e receiver
 ```

@@ -22,6 +22,8 @@ On hives the models had never seen (293 inspections, 53 hives, public MSPB datas
 - **Loudness is not a safe signal.** 24 of the 53 sensors jumped by 10 dB or more overnight while the
   brood stayed equally warm.
 - **Check for repeated rows.** 46% of the rows in the public file repeat another row.
+- **The result is weaker elsewhere.** Trained on these hives and tested on seven hives in Montréal a
+  year later (public UrBAN dataset), temperature and humidity scored 0.66 and the date alone 0.51.
 
 The paper is in [`paper_q1/manuscript_leakage`](paper_q1/manuscript_leakage/main.pdf). It is a draft.
 
@@ -29,35 +31,47 @@ The paper is in [`paper_q1/manuscript_leakage`](paper_q1/manuscript_leakage/main
 
 | Part | State |
 |---|---|
-| Gateway software (`gateway/`) | Works, tested with simulated frames |
-| Node firmware (`firmware/`) | Compiles for the RAK4631. Reads TMP117, SHTC3 and DS18B20, runs a cooling alarm, sends LoRa frames |
+| Gateway and dashboard (`gateway/`) | Work, tested with simulated hives. Password for viewing, key for sending |
+| Node firmware (`firmware/`) | Compiles for the RAK4631. Reads DS18B20 or TMP117 and SHTC3, runs a cooling alarm, sends LoRa frames, signed if you give it a key |
 | Receiver firmware (`firmware/receiver/`) | Compiles. A second RAK4631 receives the frames and passes them to the gateway |
 | Anything on real hardware | **Not tested.** No node has been in a hive and no power, range or timing has been measured |
 | Sound on the node | Optional build. Needs a PDM microphone, see [`hardware/README.md`](hardware/README.md) |
+
+The alarm says that the nest is cooling. It does not say why, and nobody has shown that it detects the
+loss of a queen. At its normal setting a drop from 35 to 28 °C takes about 28 minutes to trigger, so
+the `demo` build runs the same alarm 60 times faster and the dashboard marks it as a demonstration.
+
+![The dashboard with six simulated hives](site/dashboard.png)
 
 Simulations stand in for the missing bench tests. They are listed with their limits in
 [`simulation/bench/README.md`](simulation/bench/README.md). None is a measurement.
 
 ## Parts and cost
 
-INR 5,010 for the node parts with a recorded price. Battery, antenna, enclosure and TMP117 are not
-priced yet. The one parts list is [`hardware/bom.csv`](hardware/bom.csv).
+About INR 6,338 for one node: INR 4,800 in parts we have a recorded price for, and INR 1,538 at shop
+prices seen on 31 December 2026 (battery and box). The antenna and cable glands have no price yet. The
+only parts list is [`hardware/bom.csv`](hardware/bom.csv).
 
 ## Run it
 
 ```bash
 python -m pip install -r requirements-lock.txt
-python -m pytest tests -q                                   # tests
+python -m pytest tests -q
 
-BEEVIL_DEMO_MODE=true python -m gateway.server              # gateway with invented demo hives
-BEEVIL_API_KEY=$(openssl rand -hex 32) python -m gateway.server   # live mode, needs a key
+python -m gateway.demo                     # dashboard with simulated hives: http://127.0.0.1:8000
 
-pio run -e bench                                            # node on USB
-pio run -e field                                            # node for a hive, sleeps between reports
-pio run -e receiver                                         # receiver for the gateway
+BEEVIL_API_KEY=pick-a-key BEEVIL_VIEW_PASSWORD=pick-a-password python -m gateway.server   # real readings
+BEEVIL_API_KEY=pick-a-key python -m gateway.usb_node --port COM5     # one node on a USB cable, no radio
+
+pio run -e demo                            # node for a demonstration, alarm 60 times faster
+pio run -e bench                           # node on USB
+pio run -e field                           # node for a hive, sleeps between reports
+pio run -e receiver                        # receiver for the gateway
 ```
 
-[`REPRODUCIBILITY.md`](REPRODUCIBILITY.md) has the steps that rebuild every result.
+[`REPRODUCIBILITY.md`](REPRODUCIBILITY.md) has the steps that rebuild every result,
+[`docs/BENCH_DAY.md`](docs/BENCH_DAY.md) the plan for the first day with real boards, and
+[`DEPLOYMENT_GUIDE.md`](DEPLOYMENT_GUIDE.md) the set-up of the gateway.
 
 ## Benchmark on frozen folds
 
@@ -87,6 +101,7 @@ One temperature threshold does as well as every model that uses only sound.
 | `paper_q1/` | Study code, results, frozen folds, bench protocols, two drafts |
 | `paper/` | Conference paper on the node and gateway design |
 | `gateway/`, `firmware/`, `spec/`, `hardware/` | The system |
+| `site/` | The public web page |
 | `simulation/bench/` | Simulations with scripts and results |
 | `simulations/` | Real ANSYS screenshots and one solver project |
 | `submission/` | The HART report as submitted, with the list of withdrawn claims |
@@ -97,6 +112,8 @@ One temperature threshold does as well as every model that uses only sound.
 - [`LIMITATIONS.md`](LIMITATIONS.md) lists what has not been shown.
 - The repository is **not open source**: see [`LICENSE`](LICENSE). The MSPB data and the tables made from
   it are CC BY-NC 4.0 (Zhu et al., [doi:10.1038/s41597-024-03695-1](https://doi.org/10.1038/s41597-024-03695-1)).
+  The UrBAN data (Abdollahi et al., [doi:10.1038/s41597-025-04869-1](https://doi.org/10.1038/s41597-025-04869-1))
+  are CC BY 4.0.
   The NU-Hive recordings (Zenodo 1321278) are CC BY 4.0 and are not stored here.
 - AI tools (Google Gemini in the Antigravity IDE, OpenAI Codex, Anthropic Claude) wrote much of the
   code and text. `MASTER_PLAN.md` and the commit history show how.

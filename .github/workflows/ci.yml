@@ -1,8 +1,8 @@
-name: IEEE-HART Engineering CI & Verification Pipeline
+name: Checks
 
 on:
   push:
-    branches: [ main, "fix/*" ]
+    branches: [ main ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
@@ -76,7 +76,7 @@ jobs:
           python -m paper_q1.spec_generator
           python -c "from paper_q1.sensor_paper import *; import json; d = json.loads(RESULT.read_text()); macros(d); tables(d)"
           python -m simulation.bench.paper_numbers
-          git diff --exit-code -- firmware/config/beevil_spec_gen.h gateway/beevil_spec.py paper_q1/manuscript/sim_numbers.tex 'paper_q1/manuscript_leakage/*.tex' || { echo "::error::Generated files are stale. Run: python -m paper_q1.run numbers"; exit 1; }
+          git diff --exit-code -- firmware/config/beevil_spec_gen.h gateway/beevil_spec.py paper_q1/manuscript/spec.tex paper_q1/manuscript/spec.sty paper_q1/manuscript/sim_numbers.tex 'paper_q1/manuscript_leakage/*.tex' || { echo "::error::Generated files are stale. Run: python -m paper_q1.run numbers"; exit 1; }
 
       - name: Documented Commands And Paths Exist
         run: python scripts/check_doc_refs.py
@@ -95,4 +95,4 @@ jobs:
           key: pio-${{ hashFiles('platformio.ini') }}
       - run: pip install platformio
       - run: bash scripts/fetch_cmsis_dsp.sh
-      - run: pio run -e bench -e field -e field_sound -e receiver
+      - run: pio run -e bench -e demo -e field -e bench_sound -e field_sound -e receiver
