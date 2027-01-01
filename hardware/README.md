@@ -44,7 +44,7 @@ same chip and code. Test one link before buying more.
 | LEDs | P1.03, P1.04 |
 | PDM microphone data, clock (optional) | the core's `PIN_PDM_DIN`, `PIN_PDM_CLK`: set them for your module |
 
-`enclosure/` holds a printable case. It has not been tested for water, heat or bees.
+`enclosure/` holds a case to print in PETG or ASA. It has not been printed or tested for water, heat or bees.
 
 ## Picture of the gateway
 

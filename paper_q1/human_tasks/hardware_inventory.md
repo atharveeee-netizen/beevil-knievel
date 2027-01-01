@@ -17,9 +17,6 @@
 - [ ] **Broodnest Temperature:** DS18B20 1-Wire sealed stainless probe (wired to GPIO DQ with 4.7 kΩ pull-up)
 - [ ] **Internal Ambient Temp / Humidity:** Sensirion SHTC3 (I2C)
 - [ ] **Precision Core Temp (Optional):** TI TMP117 (I2C, $\pm 0.1^\circ\text{C}$)
-- [ ] **IMU / Tilt Sensor:** LIS3DH / MPU6050 (I2C)
-- [ ] **Weight / Load Cell (Optional):** HX711 + 4-strain-gauge bridge
-- [ ] **Gas / CO₂ Sensor (Optional):** Sensirion SCD30 / SGP30 (I2C)
 
 ---
 

@@ -14,5 +14,4 @@ The pictures show real ANSYS Student windows.
 | `SIM5` | Solar panel in SPEOS | Set up, not solved |
 | `SIM6` | Antenna in HFSS | Invalid: only one conductor touches the port |
 
-`Beehive_Monitoring_ANSYS_Simulations_Presentation.pptx` is a plan for an older design, without results.
 Simulations that can be rerun from this repository are in [`simulation/bench/`](../simulation/bench/README.md).

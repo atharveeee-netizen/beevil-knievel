@@ -1,5 +1,5 @@
 """
-paper_q1.data_tools.manifest_manager: Strict cryptographic data hygiene ledger.
+data/MANIFEST.csv: where each raw file came from, with its checksum.
 """
 
 from __future__ import annotations
@@ -8,7 +8,7 @@ import csv
 import datetime
 import hashlib
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, Optional
 
 
 class ManifestManager:
@@ -91,20 +91,3 @@ class ManifestManager:
                 writer.writerow(entries[key])
 
         return record
-
-    def verify_all(self, base_dir: Path) -> List[Dict[str, str]]:
-        """Verify that every file listed in the manifest exists and matches its SHA-256."""
-        entries = self.get_entries()
-        discrepancies = []
-        for rel_name, record in entries.items():
-            full_path = base_dir / rel_name
-            if not full_path.exists():
-                discrepancies.append({"filename": rel_name, "error": "MISSING"})
-                continue
-            if full_path.stat().st_size != int(record["size_bytes"]):
-                discrepancies.append({"filename": rel_name, "error": "SIZE_MISMATCH"})
-                continue
-            actual_sha = self.compute_sha256(full_path)
-            if actual_sha != record["sha256"]:
-                discrepancies.append({"filename": rel_name, "error": "SHA256_MISMATCH"})
-        return discrepancies

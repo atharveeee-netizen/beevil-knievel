@@ -78,11 +78,7 @@ def demo_client(tmp_path, monkeypatch):
     monkeypatch.setattr(server, "BEEVIL_DEMO_MODE", True)
     with TestClient(server.app) as client:
         yield client
-
-
-# ---------------------------------------------------------------------------
 # Alerts come from measured values only
-# ---------------------------------------------------------------------------
 @pytest.mark.parametrize("bands", [NO_MIC, LOW_QUEEN_BAND, (0, 0, 0, 0, 255, 0, 0, 0)])
 def test_sound_never_raises_an_alert(live_client, bands):
     assert post(live_client, bands=bands).json()["alerts"] == []
@@ -92,11 +88,7 @@ def test_sound_never_raises_an_alert(live_client, bands):
 def test_cool_nest_and_co2_raise_alerts_without_audio(live_client):
     assert post(live_client, seq=1, brood=2900).json()["alerts"] == ["NEST_COOL"]
     assert post(live_client, hive=2, co2=3500).json()["alerts"] == ["HIGH_CO2"]
-
-
-# ---------------------------------------------------------------------------
 # Sequence counter: duplicates, gaps, wrap-around, reboot
-# ---------------------------------------------------------------------------
 def test_duplicate_sequence_is_acknowledged_but_not_stored(live_client):
     assert post(live_client, seq=5).json()["status"] == "SUCCESS"
     again = post(live_client, seq=5).json()
@@ -163,21 +155,13 @@ def test_receiver_treats_a_duplicate_ack_as_delivered(monkeypatch):
 
     monkeypatch.setattr(lora_receiver.urllib.request, "urlopen", lambda *a, **k: FakeResponse())
     assert lora_receiver.forward_to_gateway_api({"hive_id": 1, "seq": 9}) is True
-
-
-# ---------------------------------------------------------------------------
 # Missing sensors must never break the API
-# ---------------------------------------------------------------------------
 def test_hive_detail_survives_a_frame_with_missing_sensors(demo_client):
     assert post(demo_client, hive=7).status_code == 200
     r = demo_client.get("/api/v1/hives/7")
     assert r.status_code == 200
     assert set(r.json()) == {"hive", "recent_telemetry", "recent_alerts"}  # no invented forecasts
-
-
-# ---------------------------------------------------------------------------
 # Schema migration for databases created by older gateways
-# ---------------------------------------------------------------------------
 OLD_DATABASE = """
 CREATE TABLE hives (hive_id INTEGER PRIMARY KEY, name TEXT NOT NULL, location TEXT NOT NULL, queen_age_months INTEGER DEFAULT 6,
   installation_date TEXT NOT NULL, tare_weight_kg REAL DEFAULT 22.5, status TEXT DEFAULT 'HEALTHY', last_seen_epoch INTEGER DEFAULT 0,

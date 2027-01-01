@@ -297,7 +297,7 @@ def store_reading(p: TelemetryPayload, now_epoch: int) -> Dict[str, Any]:
             text += " (demonstration)" if p.flags & STATUS_FLAG_DEMO else ""
             cur.execute("INSERT INTO alerts (hive_id, timestamp, epoch_sec, alert_type, severity, message) VALUES (?, ?, ?, ?, ?, ?)",
                         (p.hive_id, now_iso, now_epoch, name, severity, text))
-            new_alerts.append((p.hive_id, name, severity, text))
+            new_alerts.append((p.hive_id, severity, text))
     return {"status": "SUCCESS", "hive_id": p.hive_id, "nest_temp": nest, "alerts": sorted(raised | (open_now - cleared)),
             "new_alerts": new_alerts, "seq_state": link["state"], "frames_missed": link["missed"]}
 

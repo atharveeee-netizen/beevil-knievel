@@ -1,9 +1,4 @@
-"""
-Global Pytest Configuration and Environment Shims
-==================================================
-Ensures cross-platform and cross-version compatibility for peer reviewers,
-CI runners, and local developer setups.
-"""
+"""Every test run gets its own empty database."""
 
 import atexit
 import os
@@ -13,7 +8,7 @@ import tempfile
 from pathlib import Path
 import httpx
 
-# Hermetic database. The tests must never read or write gateway/beevil_telemetry.db in the
+# The tests must never read or write gateway/beevil_telemetry.db in the
 # source tree: a stale file created by an older schema once made the suite fail. The path is
 # read by gateway.server at import time, so it has to be set before any test module imports it.
 _TEST_DB_DIR = tempfile.mkdtemp(prefix="beevil_tests_")
@@ -28,7 +23,6 @@ if str(REPO_ROOT) not in sys.path:
 
 # Compatibility bridge: older Starlette (<0.38) passed `app=self.app` into httpx.Client.__init__,
 # which was deprecated and subsequently removed in httpx >= 0.28.0.
-# This transparent filter ensures TestClient continues to work seamlessly across all versions.
 _orig_httpx_init = httpx.Client.__init__
 
 

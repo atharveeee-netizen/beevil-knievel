@@ -2,7 +2,7 @@
 """
 Documented-reference check
 ==========================
-Fail when a canonical document tells the reader to run, open or build something that does not exist.
+Fail when a document tells the reader to run, open or build something that does not exist.
 
 Checked, in the documents listed in CHECKED:
   * every ``python -m package.module`` command resolves to a file in the repository;
@@ -29,7 +29,7 @@ CHECKED = [
     "paper_q1/*.md", "paper_q1/human_tasks/*.md",
 ]
 # Historical logs record what existed when they were written, so they are not checked.
-SKIP = {"paper_q1/PREREGISTRATION.md", "paper_q1/PROGRESS.md", "paper_q1/DECISIONS.md"}
+SKIP = {"paper_q1/PREREGISTRATION.md", "paper_q1/DECISIONS.md"}
 NOT_OURS = {"pytest", "pip", "venv", "uvicorn", "http", "json", "build", "platformio", "ensurepip"}
 
 MODULE_RE = re.compile(r"python3?\s+-m\s+([A-Za-z0-9_.]+)")

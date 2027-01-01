@@ -17,7 +17,6 @@ Thumbs.db
 node_modules/
 .next/
 out/
-frontend/out/
 scratch/
 *.tmp
 .agents/
@@ -44,10 +43,6 @@ server.log
 *.page
 *.efld
 
-# Large Audio Files
-ml_models/datasets/sample_bee_audio/zenodo_*.wav
-TinyML Model/datasets/sample_bee_audio/zenodo_*.wav
-
 # Firmware Local Build Output
 firmware/build/
 .pio/
@@ -60,15 +55,9 @@ firmware/build/
 # Local Serial Logs
 logs/
 
-# Raw Video Downloads (Outside Submission Package)
-assets/video_sources/raw/
-
 # Local TeX Engine & Executables
-tools/tectonic/
 submission/*.aux
 submission/*.log
-proposal/*.png
-proposal/rendered_pages/
 *.exe
 *.dll
 *.so
@@ -89,5 +78,4 @@ data/*
 !data/MANIFEST.csv
 !data/processed/
 !data/processed/**
-TinyML Model/datasets/zenodo_full/
 /build/

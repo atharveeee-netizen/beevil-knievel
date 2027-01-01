@@ -81,4 +81,3 @@ This script computes mean current, peak current, duration, and energy per phase:
 - $E_{\text{tx}} = V \cdot I_{\text{tx}} \cdot t_{\text{tx}}$
 - $E_{\text{cycle}} = E_{\text{sleep}} + E_{\text{dsp}} + E_{\text{tx}}$
 Outputs: `paper_q1/results/measured_power_bench.json`.
-Macro generation will read these values automatically into `numbers.tex`.

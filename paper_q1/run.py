@@ -1,24 +1,21 @@
 #!/usr/bin/env python3
 """
-paper_q1.run: Unified cross-platform CLI entrypoint for the Q1 journal pipeline.
+paper_q1.run: runs the steps of the study.
 
 Usage:
     python -m paper_q1.run <step>
 
 Available steps:
     setup       Verify environment, lockfile, directory scaffold
-    spec        Generate C headers, Python structs, and TeX spec from spec/beevil_spec.yaml
-    data        Download/ingest public datasets (D1–D4) into data/
-    audit       Run forensic data audit, confound matrix, and duplicate checks
+    spec        Write the C header and Python module from spec/beevil_spec.yaml
+    data        Download the public datasets into data/
+    audit       Describe the raw files, confounds and duplicates
     splits      Check the frozen splits (read only)
     features    Rebuild the inspection table and check the reference DSP on test tones
     train       Fit and score the benchmark models, write main_results.json
     quantize    Quantize the small network to INT8 and write its C header
     study       Run the microphone study (paper_q1/results/sensor_study.json, about 30 minutes)
     stats       Compare the benchmark models (corrected t-test, Friedman, bootstrap)
-    figures     Draw the benchmark, energy and link-budget figures
-    numbers     Write the numbers, tables and figures of both drafts
-    paper       Compile both drafts
     smoke       Quick (<2 min) end-to-end smoke test on offline fixtures and unit test suite
     all         Reproduce the complete pipeline from scratch
 """
@@ -41,10 +38,6 @@ if sys.platform == "win32":
         pass
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-
-
-def get_repo_root() -> Path:
-    return REPO_ROOT
 
 
 def step_setup(args: argparse.Namespace) -> int:

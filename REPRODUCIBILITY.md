@@ -15,8 +15,8 @@ bash scripts/fetch_cmsis_dsp.sh     # Arm DSP sources for the signal-processing 
 python -m pytest tests -q
 ```
 
-Tests that need a compiler skip without a 64-bit `gcc` and `g++`. Six need recordings that are not in
-the repository, and four use a process signal that Windows does not have.
+Tests that need a compiler skip without a 64-bit `gcc` and `g++`. Four use a process signal that Windows
+does not have.
 
 ## The study
 

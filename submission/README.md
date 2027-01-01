@@ -12,7 +12,7 @@
 | Random Forest accuracy 94.2% | VALIDATED | The Random Forest is trained and evaluated on synthetic data, so whatever its score it says nothing about real hives. No script in the repository reproduces 94.2%. |
 | 27 of 27 regression tests pass | | The suite has changed; see `REPRODUCIBILITY.md` for the current counts. |
 | 33-byte struct with CRC-16 tamper verification | | The wire format is Frame v2 (36 bytes). The frame has no CRC or authentication field; only the LoRa PHY CRC protects the air interface. |
-| Chip temperature 25.4 to 26.8 °C | MEASURED | Withdrawn. No log exists and the range matches constants in `tools/serial_logger.py`. |
+| Chip temperature 25.4 to 26.8 °C | MEASURED | Withdrawn. No log exists and the range matches constants in an early logging script (now only in the git history). |
 | Packet time 18.2 ms | | Wrong. 71.94 ms for 33 bytes at SF7. |
 | 0.85 mWh per day, 18 months of battery life | CALCULATED | Withdrawn. It rests on the unmeasured sleep current. See `simulation/bench/battery_life.py`. |
 | S11 of -22.4 dB (Maxwell) and airflow (Fluent) | SIMULATED | Withdrawn. No solver files exist. |

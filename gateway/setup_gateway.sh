@@ -1,16 +1,7 @@
 #!/bin/bash
-# =============================================================================
-# BEEVIL KNIEVEL - MASTER LINUX EDGE GATEWAY PROVISIONING SCRIPT
-# =============================================================================
-# Run on Raspberry Pi 3B+ (Debian 64-Bit Bookworm)
-# Usage: sudo bash setup_gateway.sh
-# =============================================================================
+# Set up the gateway on a Raspberry Pi 3B+ with 64-bit Raspberry Pi OS. Usage: sudo bash setup_gateway.sh
 
 set -e
-
-echo "================================================================="
-echo "  BEEVIL KNIEVEL - GATEWAY SETUP"
-echo "================================================================="
 
 if [ "$EUID" -ne 0 ]; then
   echo "Please run as root (sudo bash setup_gateway.sh)"

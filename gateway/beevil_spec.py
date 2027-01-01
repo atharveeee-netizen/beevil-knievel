@@ -45,7 +45,7 @@ def unpack_payload(raw_bytes: bytes) -> Optional[Dict[str, Any]]:
         return None
 
 def unpack_payload_v2(raw_bytes: bytes) -> Optional[Dict[str, Any]]:
-    """Unpack canonical 36-byte v2 payload with explicit sequence counter and flags."""
+    """Unpack a 36-byte version 2 frame."""
     if len(raw_bytes) != PAYLOAD_V2_SIZE:
         return None
     unpacked = struct.unpack(PAYLOAD_V2_FORMAT, raw_bytes)

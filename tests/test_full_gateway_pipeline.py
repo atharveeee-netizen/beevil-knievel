@@ -1,13 +1,4 @@
-"""
-BEEVIL KNIEVEL - END-TO-END GATEWAY PIPELINE TEST
-==================================================
-Pytest Suite for Edge Gateway:
-1. SQLite WAL Database Initialization & Schema
-2. 100-Hive Overview & Detail Queries
-3. Live Multi-Modal Edge Diagnostic & Anomaly Ingestion
-4. Strict Pydantic Input Validation (HTTP 422 on bad/missing fields)
-5. Alert Persistence & Hive State Updates
-"""
+"""The gateway from frame to database to web answer, with simulated hives."""
 
 import sys
 import os

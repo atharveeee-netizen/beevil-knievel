@@ -1,5 +1,5 @@
 """
-paper_q1.data_tools.audit: Forensic data audit, confound matrix, and duplicate analysis.
+paper_q1.data_tools.audit: Data audit, confound matrix, and duplicate analysis.
 Follows Master Plan Section 5.1 and Gebru et al. "Datasheets for Datasets".
 """
 
@@ -378,7 +378,7 @@ def generate_datasheet_markdown(audit_results: Dict[str, Any]) -> str:
 
 def run_full_data_audit(data_dir: Path, results_dir: Path) -> int:
     """Execute complete audit, write JSON results and DATASHEET.md."""
-    print("=== [paper_q1] Forensic Data Audit & Confound Analysis ===")
+    print("=== [paper_q1] Data audit & Confound Analysis ===")
     zenodo_dir = data_dir / "raw" / "zenodo_1321278"
     mspb_dir = data_dir / "raw" / "mspb"
     # Without the raw files every count would be zero. Stop instead of overwriting good results.

@@ -9,9 +9,7 @@
 extern "C" {
 #endif
 
-// -----------------------------------------------------------------------------
-// MODEL ARCHITECTURE & HYPERPARAMETERS (TinyML F0-MLP)
-// -----------------------------------------------------------------------------
+// Small network for the sound bands (TinyML F0-MLP)
 #define TINYML_NUM_INPUTS       10
 #define TINYML_MLP_LAYER1_NODES 16
 #define TINYML_MLP_LAYER2_NODES 8

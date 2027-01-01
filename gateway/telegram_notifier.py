@@ -9,7 +9,7 @@ TOKEN = os.getenv("BEEVIL_TELEGRAM_TOKEN", "")
 CHAT_ID = os.getenv("BEEVIL_TELEGRAM_CHAT_ID", "")
 
 
-def send_telegram_alert(hive_id: int, alert_type: str, severity: str, text: str) -> bool:
+def send_telegram_alert(hive_id: int, severity: str, text: str) -> bool:
     """True if Telegram accepted the message."""
     if not (TOKEN and CHAT_ID):
         logger.info("Hive %d: %s (%s). Telegram is not set up.", hive_id, text, severity)
