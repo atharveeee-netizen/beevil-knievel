@@ -185,6 +185,7 @@ def generate_python_spec(spec: Dict[str, Any], output_path: Path) -> None:
         f'BATTERY_CAPACITY_MAH = {spec["battery"]["capacity_mah"]}',
         f'AIRTIME_V1_MS = {spec["radio"]["airtime_v1_33b_ms"]}',
         f'AIRTIME_V2_MS = {spec["radio"]["airtime_v2_36b_ms"]}',
+        f'AIRTIME_SIGNED_MS = {spec["radio"]["airtime_signed_56b_ms"]}',
         "",
         "def unpack_payload(raw_bytes: bytes) -> Optional[Dict[str, Any]]:",
         '    """Unpacks either v1 (33 bytes) or v2 (36 bytes) LoRa binary telemetry frames."""',
@@ -213,10 +214,10 @@ def generate_python_spec(spec: Dict[str, Any], output_path: Path) -> None:
         '        "lux": float(unpacked[12]) if unpacked[12] != 65535 else None,',
         '        "tilt_deg": float(unpacked[13]) if unpacked[13] != 255 else None,',
         '        "flags": unpacked[14],',
-        '        "alert_queenless_cusum": bool(unpacked[14] & ALERT_FLAG_QUEENLESS_CUSUM),',
-        '        "alert_pre_swarm": bool(unpacked[14] & ALERT_FLAG_PRE_SWARM_ACOUSTIC),',
+        '        "alert_brood_cooling": bool(unpacked[14] & ALERT_FLAG_BROOD_COOLING),',
         '        "alert_low_battery": bool(unpacked[14] & ALERT_FLAG_LOW_BATTERY_SOC),',
         '        "alert_tamper": bool(unpacked[14] & ALERT_FLAG_TILT_TAMPER),',
+        '        "demo": bool(unpacked[14] & STATUS_FLAG_DEMO),',
         '        "fft_bands": list(unpacked[15:23]),',
         "    }",
         "",
@@ -229,9 +230,7 @@ def generate_python_spec(spec: Dict[str, Any], output_path: Path) -> None:
         "    # Separate embedded flags from tilt angle in legacy frame",
         "    flags = 0",
         "    if raw_tilt & 0x80:",
-        "        flags |= ALERT_FLAG_QUEENLESS_CUSUM",
-        "    if raw_tilt & 0x40:",
-        "        flags |= ALERT_FLAG_PRE_SWARM_ACOUSTIC",
+        "        flags |= ALERT_FLAG_BROOD_COOLING",
         "    if raw_tilt & 0x20:",
         "        flags |= ALERT_FLAG_LOW_BATTERY_SOC",
         "    if raw_tilt & 0x10:",
@@ -250,8 +249,7 @@ def generate_python_spec(spec: Dict[str, Any], output_path: Path) -> None:
         '        "lux": float(unpacked[11]) if unpacked[11] != 65535 else None,',
         '        "tilt_deg": clean_tilt,',
         '        "flags": flags,',
-        '        "alert_queenless_cusum": bool(flags & ALERT_FLAG_QUEENLESS_CUSUM),',
-        '        "alert_pre_swarm": bool(flags & ALERT_FLAG_PRE_SWARM_ACOUSTIC),',
+        '        "alert_brood_cooling": bool(flags & ALERT_FLAG_BROOD_COOLING),',
         '        "alert_low_battery": bool(flags & ALERT_FLAG_LOW_BATTERY_SOC),',
         '        "alert_tamper": bool(flags & ALERT_FLAG_TILT_TAMPER),',
         '        "fft_bands": list(unpacked[13:21]),',
@@ -302,3 +300,7 @@ def generate_all_specs(spec_yaml_path: Path) -> int:
     generate_tex_spec(spec, REPO_ROOT / "paper_q1" / "manuscript" / "spec.tex")
     print("[paper_q1] All specification targets successfully generated.")
     return 0
+
+
+if __name__ == "__main__":
+    sys.exit(generate_all_specs(REPO_ROOT / "spec" / "beevil_spec.yaml"))

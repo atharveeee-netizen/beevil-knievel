@@ -14,10 +14,10 @@ PAYLOAD_V2_FORMAT = "<HHh5hHHHHHBB8B"
 PAYLOAD_V2_SIZE = 36
 
 # Alert Bitmasks
-ALERT_FLAG_QUEENLESS_CUSUM = 0x80
-ALERT_FLAG_PRE_SWARM_ACOUSTIC = 0x40
+ALERT_FLAG_BROOD_COOLING = 0x80
 ALERT_FLAG_LOW_BATTERY_SOC = 0x20
 ALERT_FLAG_TILT_TAMPER = 0x10
+STATUS_FLAG_DEMO = 0x01
 
 # Presence Bitmasks
 PRESENCE_FLAG_TMP117 = 0x0001
@@ -33,6 +33,7 @@ PRESENCE_FLAG_INMP441 = 0x0080
 BATTERY_CAPACITY_MAH = 3000
 AIRTIME_V1_MS = 71.94
 AIRTIME_V2_MS = 77.06
+AIRTIME_SIGNED_MS = 107.78
 
 def unpack_payload(raw_bytes: bytes) -> Optional[Dict[str, Any]]:
     """Unpacks either v1 (33 bytes) or v2 (36 bytes) LoRa binary telemetry frames."""
@@ -61,10 +62,10 @@ def unpack_payload_v2(raw_bytes: bytes) -> Optional[Dict[str, Any]]:
         "lux": float(unpacked[12]) if unpacked[12] != 65535 else None,
         "tilt_deg": float(unpacked[13]) if unpacked[13] != 255 else None,
         "flags": unpacked[14],
-        "alert_queenless_cusum": bool(unpacked[14] & ALERT_FLAG_QUEENLESS_CUSUM),
-        "alert_pre_swarm": bool(unpacked[14] & ALERT_FLAG_PRE_SWARM_ACOUSTIC),
+        "alert_brood_cooling": bool(unpacked[14] & ALERT_FLAG_BROOD_COOLING),
         "alert_low_battery": bool(unpacked[14] & ALERT_FLAG_LOW_BATTERY_SOC),
         "alert_tamper": bool(unpacked[14] & ALERT_FLAG_TILT_TAMPER),
+        "demo": bool(unpacked[14] & STATUS_FLAG_DEMO),
         "fft_bands": list(unpacked[15:23]),
     }
 
@@ -77,9 +78,7 @@ def unpack_payload_v1(raw_bytes: bytes) -> Optional[Dict[str, Any]]:
     # Separate embedded flags from tilt angle in legacy frame
     flags = 0
     if raw_tilt & 0x80:
-        flags |= ALERT_FLAG_QUEENLESS_CUSUM
-    if raw_tilt & 0x40:
-        flags |= ALERT_FLAG_PRE_SWARM_ACOUSTIC
+        flags |= ALERT_FLAG_BROOD_COOLING
     if raw_tilt & 0x20:
         flags |= ALERT_FLAG_LOW_BATTERY_SOC
     if raw_tilt & 0x10:
@@ -98,8 +97,7 @@ def unpack_payload_v1(raw_bytes: bytes) -> Optional[Dict[str, Any]]:
         "lux": float(unpacked[11]) if unpacked[11] != 65535 else None,
         "tilt_deg": clean_tilt,
         "flags": flags,
-        "alert_queenless_cusum": bool(flags & ALERT_FLAG_QUEENLESS_CUSUM),
-        "alert_pre_swarm": bool(flags & ALERT_FLAG_PRE_SWARM_ACOUSTIC),
+        "alert_brood_cooling": bool(flags & ALERT_FLAG_BROOD_COOLING),
         "alert_low_battery": bool(flags & ALERT_FLAG_LOW_BATTERY_SOC),
         "alert_tamper": bool(flags & ALERT_FLAG_TILT_TAMPER),
         "fft_bands": list(unpacked[13:21]),

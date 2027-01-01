@@ -41,6 +41,7 @@ radio:
   low_data_rate_opt: false
   airtime_v1_33b_ms: 71.94
   airtime_v2_36b_ms: 77.06
+  airtime_signed_56b_ms: 107.78
 
 payload_v1:
   size_bytes: 33
@@ -82,7 +83,7 @@ fields_v2:
     bytes: 2
     scale: 0.01
     unit: "pct"
-    description: "Relative humidity from Bosch BME688 (scaled x100)"
+    description: "Relative humidity from Sensirion SHTC3 (scaled x100)"
     sentinel: 65535
   - name: "voc_gas_kohm_x10"
     type: "uint16_t"
@@ -133,10 +134,10 @@ fields_v2:
     sentinel: 0
 
 alert_flags:
-  ALERT_FLAG_QUEENLESS_CUSUM: 0x80      # Bit 7: Page CUSUM negative drift detection
-  ALERT_FLAG_PRE_SWARM_ACOUSTIC: 0x40   # Bit 6: Acoustic energy surge in 380-500 Hz
+  ALERT_FLAG_BROOD_COOLING: 0x80        # Bit 7: brood nest cooling or cold (bee::BroodAlarm). Says nothing about the queen
   ALERT_FLAG_LOW_BATTERY_SOC: 0x20      # Bit 5: Battery State-of-Charge < 15%
   ALERT_FLAG_TILT_TAMPER: 0x10          # Bit 4: Accelerometer tilt > 15 degrees
+  STATUS_FLAG_DEMO: 0x01                # Bit 0: demonstration build, alarm clock runs 60 times faster
 
 presence_flags:
   PRESENCE_FLAG_TMP117: 0x0001
@@ -156,15 +157,16 @@ dsp:
   bin_resolution_hz: 7.8125
   window_function: "Hann"
   overlap_percent: 50
+  # Labels only place the band in the spectrum. No band has been shown to indicate a colony state.
   bands:
-    - { index: 0, f_min_hz: 30,   f_max_hz: 100,  label: "Sub-harmonic / tractor / wind" }
-    - { index: 1, f_min_hz: 100,  f_max_hz: 180,  label: "Worker fanning baseline" }
-    - { index: 2, f_min_hz: 180,  f_max_hz: 280,  label: "Brood nest thermoregulation" }
-    - { index: 3, f_min_hz: 280,  f_max_hz: 380,  label: "Foraging & flight prep" }
-    - { index: 4, f_min_hz: 380,  f_max_hz: 500,  label: "Pre-swarm acoustic crescendo" }
-    - { index: 5, f_min_hz: 500,  f_max_hz: 750,  label: "Queenless distress piping" }
-    - { index: 6, f_min_hz: 750,  f_max_hz: 1200, label: "Defensive & robber bee alarm" }
-    - { index: 7, f_min_hz: 1200, f_max_hz: 2000, label: "High-frequency rain / electrical" }
+    - { index: 0, f_min_hz: 30,   f_max_hz: 100,  label: "low" }
+    - { index: 1, f_min_hz: 100,  f_max_hz: 180,  label: "low" }
+    - { index: 2, f_min_hz: 180,  f_max_hz: 280,  label: "hive hum" }
+    - { index: 3, f_min_hz: 280,  f_max_hz: 380,  label: "hive hum" }
+    - { index: 4, f_min_hz: 380,  f_max_hz: 500,  label: "mid" }
+    - { index: 5, f_min_hz: 500,  f_max_hz: 750,  label: "mid" }
+    - { index: 6, f_min_hz: 750,  f_max_hz: 1200, label: "high" }
+    - { index: 7, f_min_hz: 1200, f_max_hz: 2000, label: "high" }
 
 cusum:
   rolling_baseline_window_hours: 24

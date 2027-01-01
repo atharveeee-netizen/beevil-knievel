@@ -1,11 +1,13 @@
 """Node and receiver code compiled for the PC: sensor conversions, timing, and the path from a
 transmitted frame through the receiver's serial format into the gateway's decoder."""
 import ctypes as ct
+import hashlib
 import os
 
 import numpy as np
 import pytest
 
+from gateway.frame_auth import SIZE, check_tag, sign
 from gateway.lora_receiver import UartPacketFramer
 from paper_q1.quantize_engine import make_edge_mlp  # noqa: F401  (import check: exported model source)
 from tests.host.build import build, compiler
@@ -63,6 +65,43 @@ def test_receiver_output_is_accepted_by_the_gateway(rssi):
     damaged = bytes([out[0] ^ 1]) + bytes(out[1:n])
     assert UartPacketFramer(version=2, rssi=True, crc16=True).frame_from_burst(damaged) is None
     assert build().bridge(frame, 20, ct.c_float(rssi), out) == 0
+
+
+def test_alarm_uses_the_warmest_probe_without_a_tmp117():
+    warmest = lambda *t: build().warmest((ct.c_int16 * 5)(*t))
+    assert warmest(3310, 3455, -9999, 2900, -9999) == pytest.approx(34.55)
+    assert warmest(-9999, -9999, -9999, -9999, 1200) == pytest.approx(12.0)
+    assert np.isnan(warmest(*[-9999] * 5))
+
+
+@pytest.mark.parametrize("n", [0, 1, 55, 56, 63, 64, 65, 119, 120, 1000])
+def test_sha256_matches_python(n):
+    data, out = np.random.default_rng(n).bytes(n), ct.create_string_buffer(32)
+    build().sha256(data, n, out)
+    assert out.raw == hashlib.sha256(data).digest()
+
+
+def test_signed_frame_reaches_the_gateway_and_a_forgery_does_not():
+    """Node signing code, receiver format, gateway framing and the gateway's check, end to end."""
+    key, frame = np.random.default_rng(5).bytes(32), v2_frame(hive=12, seq=345, brood=3471)
+    counter = (7 << 32) | 19  # boot 7, frame 19
+    packet, out = ct.create_string_buffer(SIZE), (ct.c_uint8 * 64)()
+    build().sign(frame, counter, key, packet)
+    assert packet.raw == sign(frame, counter, key)
+    n = build().bridge(packet.raw, SIZE, ct.c_float(-88), out)
+    received, rssi = UartPacketFramer(version=2, rssi=True, crc16=True).frame_from_burst(bytes(out[:n]))
+    assert rssi == -88 and check_tag(received, key) == (frame, counter)
+    for i in range(SIZE):
+        with pytest.raises(ValueError):
+            check_tag(received[:i] + bytes([received[i] ^ 1]) + received[i + 1:], key)
+
+
+def test_key_text_is_parsed_strictly():
+    out = ct.create_string_buffer(32)
+    assert build().parse_key(b"00ffA5" + b"1b" * 29, out) == 1
+    assert out.raw == bytes.fromhex("00ffA5" + "1b" * 29)
+    for bad in (b"", b"00" * 31, b"00" * 33, b"zz" + b"00" * 31):
+        assert build().parse_key(bad, out) == 0
 
 
 def test_exported_model_matches_python():

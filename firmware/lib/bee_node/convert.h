@@ -32,6 +32,16 @@ inline uint16_t humidity_field(float rh) { return isfinite(rh) && rh >= 0 && rh 
 // A DS18B20 answers exactly 85.0 C after a power loss, before its first conversion.
 inline int16_t ds18b20_field(float c) { return c == 85.0f ? int16_t(-9999) : temp_field(c); }
 
+// Temperature the alarm watches when no TMP117 is fitted: the warmest frame probe, which is the one
+// nearest the brood. NAN if no probe answered. The alarm compares a nest with its own past, so the
+// larger absolute error of a DS18B20 matters less than a steady position.
+inline float warmest_probe(const int16_t t[5]) {
+    float best = NAN;
+    for (int i = 0; i < 5; ++i)
+        if (t[i] != -9999 && !(t[i] / 100.f <= best)) best = t[i] / 100.f;
+    return best;
+}
+
 // Next report: the period plus an independent offset of up to 10 % either way, so two nodes
 // that collide once do not collide for ever (paper/analysis/aloha_sim.py).
 inline uint32_t jittered_ms(uint32_t period_ms, uint32_t random32) {
@@ -42,7 +52,7 @@ inline uint32_t jittered_ms(uint32_t period_ms, uint32_t random32) {
 // What the receiver board writes to the gateway's serial port for one radio packet:
 // frame, CRC-16 (big-endian), RSSI byte (dBm + 256). This is the format lora_receiver.py reads.
 inline size_t bridge_packet(const uint8_t* frame, size_t n, float rssi_dbm, uint8_t* out) {
-    if (n != 33 && n != 36) return 0;
+    if (n != 33 && n != 36 && n != 56) return 0;  // v1, v2, signed v2
     memcpy(out, frame, n);
     const uint16_t crc = crc16(frame, n);
     out[n] = uint8_t(crc >> 8);

@@ -29,6 +29,21 @@ static const float BROOD_COLD_C               = 20.0f;   // always an alarm belo
 static const float BROOD_CLEAR_HOURS          = 3.00f;   // hours back in range before the alarm clears
 
 /**
+ * Demonstration build (pio run -e demo): the same rule and limits, but every real minute counts as
+ * an hour. A drop from 35 to 28 C alarms in about half a minute instead of about 28 minutes.
+ * Every frame then carries STATUS_FLAG_DEMO and the gateway labels the hive as a demo.
+ * Never put this build in a hive.
+ */
+#ifdef BEEVIL_DEMO_ALARM
+  #ifdef BEEVIL_FIELD_MODE
+    #error "The demo alarm must not be built into a field node"
+  #endif
+static const float ALARM_TIME_SCALE           = 60.0f;
+#else
+static const float ALARM_TIME_SCALE           = 1.0f;
+#endif
+
+/**
  * Settings of the earlier fixed-baseline detector (bee::BenchCusum). The node no longer
  * uses it. The host replay keeps it as a comparison: it adds a fixed amount per reading,
  * so its behaviour changes with the sampling rate, and it goes quiet below 20 C.

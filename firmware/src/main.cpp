@@ -21,6 +21,8 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include <SPI.h>
+#include <Adafruit_LittleFS.h>     // included here so that PlatformIO finds the library
+#include <InternalFileSystem.h>
 #ifdef BEEVIL_PDM_MIC
 #include <PDM.h>
 #endif
@@ -72,6 +74,7 @@ static bool g_output_csv = false;
 #include "../lib/bee_node/convert.h"
 #include "../lib/bee_node/radio.h"
 #include "../lib/bee_node/sensors.h"
+#include "../lib/bee_node/keystore.h"
 static bee::BroodAlarm g_alarm(BROOD_SLACK_C, BROOD_THRESHOLD_CH, (float)BEEVIL_CUSUM_BASELINE_HOURS,
                                BROOD_COLD_C, BROOD_CLEAR_HOURS);
 static uint32_t g_alarm_last_ms = 0;
@@ -81,6 +84,7 @@ static bee::Radio g_radio;
 static bool g_radio_ok = false;
 static bee::FrameProbes g_probes;
 static uint32_t g_tx_ok = 0, g_tx_failed = 0;
+static bee::KeyStore g_key;   // frames are signed once a key has been set with the KEY command
 #ifdef BEEVIL_PDM_MIC
 static bee::Microphone g_mic;
 #endif
@@ -138,7 +142,7 @@ float calculateBatterySoC(float vbat_mv, float die_temp_c) {
 bool updateBroodAlarm(float brood_temp_c) {
     if (bee::BroodAlarm::plausible(brood_temp_c)) {
         const uint32_t now = millis();
-        g_alarm.update(brood_temp_c, (float)(now - g_alarm_last_ms) / 3600000.0f);
+        g_alarm.update(brood_temp_c, (float)(now - g_alarm_last_ms) / 3600000.0f * ALARM_TIME_SCALE);
         g_alarm_last_ms = now;
     }
     return g_alarm.state != bee::BroodAlarm::OK;
@@ -287,7 +291,7 @@ void printBootBanner() {
     Serial.println(F("BOOT OK"));
     Serial.println(F("MCU: Nordic Semiconductor nRF52840 (ARM Cortex-M4F @ 64 MHz)"));
     Serial.println(F("BOARD: WisBlock RAK4631 (RAK5005-O Base)"));
-    Serial.println(F("FIRMWARE: Beevil-Node v2.2.0"));
+    Serial.println(F("FIRMWARE: Beevil-Node v2.3.0"));
     Serial.printf("BUILD: %s %s\n", __DATE__, __TIME__);
     
     // Read Reset Reason from Nordic POWER register
@@ -300,6 +304,10 @@ void printBootBanner() {
     if (reset_reason == 0)   Serial.print(F(" [POWER_ON_RESET]"));
     Serial.println();
     Serial.println(F("PROTOTYPE_STATUS: BENCH PROTOTYPE (USB-Connected Evaluation)"));
+#ifdef BEEVIL_DEMO_ALARM
+    Serial.println(F("DEMO BUILD: the alarm clock runs 60 times faster than in a hive"));
+#endif
+    Serial.printf("RADIO FRAMES: %s\n", g_key.ready ? "SIGNED" : g_key.present ? "BLOCKED (key cannot be stored)" : "NOT SIGNED (no key set)");
     Serial.println(F("========================================================"));
 }
 
@@ -315,22 +323,19 @@ void dispatchTelemetry() {
     float vbat = readPhysicalBatteryMillivolts();
     float soc = calculateBatterySoC(vbat, die_t);
 
-    // 2. Algorithm 2: CUSUM Brood Cooling Detector
-    // Only update CUSUM if physical brood sensor (TMP117) is connected and reading physiologically
-    bool queen_alert = false;
-    float brood_temp_c = -9999.0f;
+    // 2. Nest temperature and the cooling alarm. The TMP117 is used when fitted, otherwise the warmest
+    // DS18B20 frame probe. Missing or failed sensors are sent as -9999, never replaced by the chip's
+    // own temperature. A failed reading leaves the alarm in its last state.
+    int16_t frame_temps[5];
+    g_probes.read(frame_temps);
+    memcpy(g_telemetry.frame_temps_c_x100, frame_temps, sizeof frame_temps);
+    float nest_c = bee::warmest_probe(frame_temps);
+    g_telemetry.brood_core_temp_c_x100 = -9999;
     if (g_sensors.has_tmp117) {
-        brood_temp_c = readPhysicalTMP117();
-        if (brood_temp_c > -50.0f && brood_temp_c < 60.0f) {
-            queen_alert = updateBroodAlarm(brood_temp_c);
-            g_telemetry.brood_core_temp_c_x100 = (int16_t)(brood_temp_c * 100.0f);
-        } else {
-            g_telemetry.brood_core_temp_c_x100 = (int16_t)-9999;
-        }
-    } else {
-        // Honest sentinel: never copy MCU die temperature into brood core!
-        g_telemetry.brood_core_temp_c_x100 = (int16_t)-9999;
+        nest_c = readPhysicalTMP117();
+        g_telemetry.brood_core_temp_c_x100 = bee::temp_field(nest_c);
     }
+    const bool cooling = updateBroodAlarm(nest_c);
 
     // 3. Blackbox Recording
     g_blackbox[g_bb_head].timestamp_ms = now;
@@ -346,11 +351,6 @@ void dispatchTelemetry() {
     g_telemetry.hive_id = BEEVIL_HIVE_ID;
     g_telemetry.seq     = (uint16_t)(g_packet_counter & 0xFFFF);
     
-    // Frame probes: missing or failed probes are sent as -9999
-    int16_t frame_temps[5];
-    g_probes.read(frame_temps);
-    memcpy(g_telemetry.frame_temps_c_x100, frame_temps, sizeof frame_temps);
-
     // Humidity from the SHTC3. The fields after it have no driver and always carry "missing".
     float t_air = NAN, rh = NAN;
     g_telemetry.humidity_pct_x100 = g_sensors.has_shtc3 && bee::Shtc3::read(t_air, rh) ? bee::humidity_field(rh) : 0xFFFF;
@@ -371,13 +371,22 @@ void dispatchTelemetry() {
 
     // Dedicated flags byte: NEVER OR'd into tilt_deg (Item 11 fix)
     g_telemetry.flags = 0;
-    if (queen_alert) g_telemetry.flags |= ALERT_FLAG_QUEENLESS_CUSUM;
+    if (cooling) g_telemetry.flags |= ALERT_FLAG_BROOD_COOLING;
+#ifdef BEEVIL_DEMO_ALARM
+    g_telemetry.flags |= STATUS_FLAG_DEMO;
+#endif
     if (soc < 15.0f) g_telemetry.flags |= ALERT_FLAG_LOW_BATTERY_SOC;
     if (g_telemetry.tilt_deg > 15 && g_telemetry.tilt_deg != 0xFF) g_telemetry.flags |= ALERT_FLAG_TILT_TAMPER;
 
-    // Radio: one 36-byte frame. The radio adds its own checksum.
+    // Radio: the 36-byte frame, signed when the node has a key. A node that has a key but cannot store
+    // its boot count sends nothing, because its counter could repeat. The radio adds its own checksum.
+    const uint8_t* const frame = reinterpret_cast<const uint8_t*>(&g_telemetry);
     if (g_radio_ok) {
-        if (g_radio.send(reinterpret_cast<const uint8_t*>(&g_telemetry), sizeof g_telemetry)) g_tx_ok++;
+        uint8_t packet[bee::SIGNED_SIZE];
+        bool sent = false;
+        if (g_key.ready) { g_key.sign(frame, packet); sent = g_radio.send(packet, sizeof packet); }
+        else if (!g_key.present) sent = g_radio.send(frame, sizeof g_telemetry);
+        if (sent) g_tx_ok++;
         else g_tx_failed++;
     }
 
@@ -414,7 +423,21 @@ void dispatchTelemetry() {
         Serial.print(g_tx_failed);
         Serial.print(F(",\"presence_mask\":"));
         Serial.print(g_sensors.presence_mask);
+        static const char* const states[] = {"OK", "COOLING", "COLD"};
+        Serial.printf(",\"nest_from\":\"%s\",\"alarm\":\"%s\",\"signed\":%s,\"frame\":\"",
+                      g_sensors.has_tmp117 ? "TMP117" : g_sensors.ds18b20_count ? "DS18B20" : "NONE",
+                      states[g_alarm.state], g_key.ready ? "true" : "false");
+        for (size_t i = 0; i < sizeof g_telemetry; ++i) Serial.printf("%02X", unsigned(frame[i]));
+        Serial.print(F("\""));
+#ifdef BEEVIL_PDM_MIC
+        Serial.print(F(",\"sound_db\":"));
+        if (isfinite(g_mic.level_db)) Serial.print(g_mic.level_db, 2); else Serial.print(F("null"));
+#endif
+#ifdef BEEVIL_DEMO_ALARM
+        Serial.print(F(",\"status\":\"DEMO_60X\""));
+#else
         Serial.print(F(",\"status\":\"BENCH_PROTOTYPE\""));
+#endif
         Serial.println(F("}"));
     } else {
         // CSV Mode
@@ -454,7 +477,7 @@ void handleCommands() {
             float vbat = readPhysicalBatteryMillivolts();
             float soc = calculateBatterySoC(vbat, die_t);
             Serial.printf("[SOC] %.1f%% | VBat=%.0f mV | DieTemp=%.2f C | Chemistry: 1S LiPo/Li-Ion\n", soc, vbat, die_t);
-        } else if (cmd == "CUSUM") {
+        } else if (cmd == "ALARM") {
             static const char* const names[] = {"OK", "COOLING", "COLD"};
             Serial.printf("[ALARM] Score=%.3f C*h | Baseline=%.2f C | Slack=%.2f C | State=%s\n",
                           g_alarm.score, g_alarm.baseline_mean, g_alarm.slack_k, names[g_alarm.state]);
@@ -482,10 +505,12 @@ void handleCommands() {
         } else if (cmd == "CSV") {
             g_output_csv = !g_output_csv;
             Serial.printf("[MODE] Output format toggled to %s\n", g_output_csv ? "CSV" : "JSON_LINES");
-        } else if (cmd.startsWith("TEST_INJECT")) {
-            Serial.println(F("[MANUAL_TEST] Manual test injection recorded. Source tagged: MANUAL_TEST"));
+        } else if (cmd.startsWith("KEY ")) {
+            // KEY <64 hex digits> from: python -m gateway.node_key <hive number>
+            Serial.println(g_key.set(cmd.c_str() + 4) ? F("[KEY] Stored. Radio frames are signed from now on.")
+                                                      : F("[KEY] Rejected: 64 hexadecimal digits needed, or flash failed."));
         } else if (cmd == "HELP") {
-            Serial.println(F("Available Commands: PING, BOOT, SCAN, TEMP, VBAT, SOC, CUSUM, BLACKBOX, TELEMETRY, FRAMEHEX, CSV, HELP"));
+            Serial.println(F("Available Commands: PING, BOOT, SCAN, TEMP, VBAT, SOC, ALARM, BLACKBOX, TELEMETRY, FRAMEHEX, KEY <hex>, CSV, HELP"));
         } else {
             Serial.printf("Unknown command: '%s'. Type 'HELP' for command list.\n", cmd.c_str());
         }
@@ -508,6 +533,7 @@ void setup() {
     uint32_t t0 = millis();
     while (!Serial && (millis() - t0 < 2500));
 
+    g_key.begin();
     printBootBanner();
 
     Wire.begin();

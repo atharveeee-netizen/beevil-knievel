@@ -69,6 +69,12 @@ def build(fft=False):
     lib.brood_alarm.restype = None
     lib.node_alarm_settings.argtypes = [F32]
     lib.node_alarm_settings.restype = None
+    lib.sign.argtypes = [ct.c_char_p, ct.c_uint64, ct.c_char_p, ct.c_char_p]
+    lib.sign.restype = None
+    lib.sha256.argtypes = [ct.c_char_p, ct.c_uint, ct.c_char_p]
+    lib.sha256.restype = None
+    lib.warmest.argtypes = [ct.POINTER(ct.c_int16)]
+    lib.warmest.restype = ct.c_float
     if fft:
         lib.extract.argtypes = [F32, ct.c_uint, ct.c_uint, F32, U8]
         lib.extract.restype = ct.c_float
