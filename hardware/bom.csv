@@ -1,14 +1,15 @@
 group,part,quantity,unit_price_inr,price_status,role,driver
 node,RAK4631 (nRF52840 + SX1262),1,2850,recorded Sep 2026,processor and radio,compiled
 node,RAK5005-O or RAK19007 base board,1,1450,recorded Sep 2026,power and connectors,not needed
-node,DS18B20 waterproof probe,1,180,recorded Sep 2026,frame temperature (up to five supported),compiled
+node,DS18B20 waterproof probe,1,180,recorded Sep 2026,nest temperature and cooling alarm (up to five supported),compiled
 node,SHTC3 breakout,1,320,recorded Sep 2026,humidity and air temperature,compiled
-node,INMP441 microphone,1,210,recorded Sep 2026,bought but not usable as wired (see hardware/README.md),none
-node,TMP117 breakout,1,,not recorded,brood temperature and cooling alarm,compiled
-node,18650 cell 3000 mAh,1,,not recorded,battery,not needed
-node,865 MHz antenna and pigtail,1,,not recorded,radio,not needed
-node,enclosure and cable glands,1,,not recorded,weather protection,not needed
-optional,PDM microphone module,1,,not recorded,sound study only,compiled
-gateway,Raspberry Pi 3B+,1,3600,recorded Sep 2026,database and dashboard interface,not needed
-gateway,Waveshare SX1262 HAT (Ebyte E22-900T22S),1,1950,recorded Sep 2026,may not receive plain SX1262 packets,serial reader tested
+node,18650 cell 3000 mAh,1,949,shop price seen 31 Dec 2026 (robu.in),battery,not needed
+node,enclosure (IP-rated box),1,589,shop price seen 31 Dec 2026 (probots.co.in) with 18 % GST,weather protection,not needed
+node,865 MHz antenna and pigtail,1,,no price found,radio,not needed
+node,cable glands,2,,no price found,weather protection,not needed
+optional,TMP117 breakout,1,450,shop price seen 31 Dec 2026 (robocraze.com),more accurate nest temperature. Replaces the DS18B20 as the alarm input,compiled
+optional,PDM microphone module,1,,no price found,sound study only,compiled
+unused,INMP441 microphone,1,210,recorded Sep 2026,bought but probably cannot work with this chip (see hardware/README.md),none
+gateway,Raspberry Pi 3B+,1,3600,recorded Sep 2026,database and dashboard,not needed
 gateway,second RAK4631 and base board as USB receiver,1,4300,sum of the recorded node prices,receiver that matches the node,compiled
+unused,Waveshare SX1262 HAT (Ebyte E22-900T22S),1,1950,recorded Sep 2026,bought but may not receive plain SX1262 packets,serial reader tested

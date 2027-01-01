@@ -1,6 +1,7 @@
 # Protocol HT-04: Temperature Sensor Two-Point Bench Calibration
 
-> **Status (2026-11-15): tooling incomplete.** `paper_q1.bench_tools.log_calibration_run` does not exist yet (`parse_temp_cal` does). `firmware/src/main.cpp` currently reads only the TMP117 and the MCU die temperature; DS18B20 and SHTC3 reads are not implemented, so those sensors cannot be calibrated until they are.
+> **Status (1 January 2027).** Nothing has been measured. The firmware now reads the TMP117, the DS18B20
+> probes and the SHTC3. `tools/bench_log.py temperature` records both points for every connected probe.
 
 **Provenance Tag:** `REAL_BENCH_MEASUREMENT`  
 **Target Sensors:** DS18B20 1-Wire probe (in-hive broodnest probe), Sensirion SHTC3 (ambient internal relative humidity/temperature), RAK4631 internal MCU die temperature sensor.  
@@ -35,20 +36,18 @@
 ## 3. Step-by-Step Bench Protocol
 
 1. Connect node to PC via USB serial monitor.
-2. Run data collection logger:
+2. Run the logger and follow what it says. It asks for the thermometer reading at each point and takes
+   24 readings of every connected sensor:
    ```bash
-   python -m paper_q1.bench_tools.log_calibration_run --port COM4 --sensor ds18b20
+   python -m tools.bench_log temperature --port COM5 --board A --by "Your name" --notes "thermometer model and accuracy"
    ```
-3. Take 100 consecutive readings at $0.0^\circ\text{C}$ slush.
-4. Transfer probe to $35.0^\circ\text{C}$ bath and take 100 consecutive readings.
-5. Disconnect DQ line to verify `-9999` sentinel reporting.
-6. Save raw logs to `paper_q1/bench_raw/temp_calibration_20261023.csv`.
+3. Pull the DS18B20 data wire and check in `serial.txt` that the probe is sent as missing (-9999).
 
 ---
 
 ## 4. Ingestion & Analysis
 Run parsing script:
 ```bash
-python -m paper_q1.bench_tools.parse_temp_cal --input paper_q1/bench_raw/temp_calibration_20261023.csv
+python -m paper_q1.bench_tools.parse_temp_cal --input paper_q1/bench_raw/<run folder>/ds18b20_1.csv
 ```
 This produces `paper_q1/results/measured_temp_calibration.json` with measured mean offsets and residuals, auto-updating `numbers.tex`.

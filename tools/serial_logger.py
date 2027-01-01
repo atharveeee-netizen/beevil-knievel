@@ -294,11 +294,14 @@ def main():
     if not args.sim and not port:
         port = find_target_port()
 
+    if not args.sim and not port:
+        raise SystemExit("No board found, so nothing was recorded. Use --sim only to try the program.")
+
     logger = SerialTelemetryLogger(
         port=port,
         baudrate=args.baud,
         output_dir=args.dir,
-        sim_mode=args.sim or (port is None and not args.port)
+        sim_mode=args.sim
     )
 
     logger.run(duration=args.duration)

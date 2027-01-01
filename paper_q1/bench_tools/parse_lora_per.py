@@ -33,7 +33,10 @@ def parse_lora_per_csv(csv_path: Path) -> Dict[str, Any]:
     sent_col = [c for c in df.columns if "sent" in c][0]
     recv_col = [c for c in df.columns if "recv" in c or "rx" in c][0]
     rssi_col = [c for c in df.columns if "rssi" in c][0]
-    snr_col = [c for c in df.columns if "snr" in c][0]
+    snr_col = next((c for c in df.columns if "snr" in c), None)  # the RAK4631 receiver reports none
+    df = df.dropna(subset=[att_col])  # runs at a distance are in the same file but have no attenuation
+    if df.empty:
+        raise SystemExit("No run with an attenuation in this file. Use --attenuation in the radio test.")
 
     df["per"] = 1.0 - (df[recv_col] / df[sent_col])
 
@@ -62,7 +65,7 @@ def parse_lora_per_csv(csv_path: Path) -> Dict[str, Any]:
                     "attenuation_db": float(r[att_col]),
                     "per": round(float(r["per"]), 4),
                     "mean_rssi_dbm": round(float(r[rssi_col]), 1),
-                    "mean_snr_db": round(float(r[snr_col]), 1)
+                    "mean_snr_db": round(float(r[snr_col]), 1) if snr_col else None
                 }
                 for _, r in df.iterrows()
             ]

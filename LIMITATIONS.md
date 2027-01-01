@@ -14,17 +14,22 @@
   recorder, so its output on this node would mean nothing.
 
 ## Cooling alarm
-- It reports a cooling or cold nest. It has not been shown to detect queen loss, and the name of the
-  flag in the frame (`QUEENLESS`) is older than that finding.
+- It reports a cooling or cold nest. It has not been shown to detect queen loss, and since January 2027
+  neither the frame nor the gateway says "queenless".
 - On real MSPB temperatures it raised 0.5 alarms per hive in 30 days without added cooling. Some may
   be real events. The added cooling was artificial.
-- It needs a sensor in the brood nest. A small drift of less than 0.5 degrees C is ignored.
+- It needs a sensor in the brood nest. A small drift of less than 0.5 degrees C is ignored. Without a
+  TMP117 it uses the warmest DS18B20 probe. The simulation used neither sensor.
+- It is slow on purpose: a fall from 35 to 28 degrees C takes about 28 minutes to report. The demo build
+  shows it in about 30 seconds by running the clock 60 times faster. It is for the bench only.
 
 ## Gateway
-- Its rules are thresholds chosen by hand. The confidence values are not probabilities.
+- Its alerts are limits chosen by hand. They name what was measured, never a cause. Sound raises none.
 - Tests used simulated frames on a PC, not a Raspberry Pi with a radio.
-- The sender key protects the web interface for posting. Radio frames carry no signature, so a nearby
-  transmitter could send false readings. Reading data needs no login. Keep it on a trusted network.
+- Radio frames can be signed, which stops forged and replayed frames once a key has been set on both
+  sides. Without the key they are accepted unsigned. The key can be read out of a stolen node. Signing
+  has been tested on a PC, and the node part has only been compiled.
+- The dashboard has one shared password, sent without encryption on a plain network. Keep it on a trusted one.
 
 ## Study
 - One summer, one region, 53 hives, one type of sensor, recorded by another group.
