@@ -18,7 +18,8 @@ On hives the models had never seen (293 inspections, 53 hives, public MSPB datas
 | Sound, with microphone gain removed | 0.69 | 0.64 to 0.73 |
 
 - **Temperature and humidity come first.** Sound added nothing certain to them.
-- **Season alone beats sound**, so a study without a season baseline can mislead.
+- **Season alone beats sound**, so a study without a season baseline can mislead. It even matches
+  temperature and humidity when "strong" means 22 frames of bees or more instead of 20.
 - **Loudness is not a safe signal.** 24 of the 53 sensors jumped by 10 dB or more overnight while the
   brood stayed equally warm.
 - **Check for repeated rows.** 46% of the rows in the public file repeat another row.

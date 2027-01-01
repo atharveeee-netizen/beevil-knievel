@@ -2,7 +2,9 @@
 
 > **Record of the review of November and December 2026.** Later changes on 31 December 2026: the node
 > firmware has radio, humidity and probe drivers and a new cooling alarm, the cloud model demo was
-> removed, the sound features were corrected, and the study scripts were replaced. Current state:
+> removed, the sound features were corrected, and the study scripts were replaced. On 1 January 2027 the
+> gateway got a login, signed radio frames, new alerts and a new dashboard, so the gateway results below
+> describe the version before. Current state:
 > `README.md`, `LIMITATIONS.md` and `simulation/bench/README.md`.
 
 

@@ -33,6 +33,10 @@
 
 ## Study
 - One summer, one region, 53 hives, one type of sensor, recorded by another group.
+- On seven hives at a second site the temperature and humidity model fell from 0.87 to 0.66. Sound has not
+  been tested at a second site.
+- Temperature and humidity beat the season only while "strong" means up to 20 frames of bees. At 22 and 24
+  frames the season does as well.
 - Five weak colonies in each of the last two rounds. Results for one late round say little.
 - Season and growth cannot be separated with one year of data.
 - The comparisons were defined after models had been fitted to these data. They are exploratory.

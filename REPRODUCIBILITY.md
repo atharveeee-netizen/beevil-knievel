@@ -32,6 +32,9 @@ the repository, and four use a process signal that Windows does not have.
 
 The feature table is in the repository, so `train` and later steps work without the download.
 
+`python -m paper_q1.reviewer_checks` repeats the comparison without a cut-off, with other cut-offs and with
+varying training microphones, and checks how long the level jumps last. It takes about ten minutes.
+
 ### The second dataset
 
 `python -m paper_q1.external_check` trains on MSPB and tests on seven UrBAN hives. It reads
