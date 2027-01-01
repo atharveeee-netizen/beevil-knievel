@@ -3,8 +3,8 @@ Gateway integrity tests
 =======================
 These tests pin down cross-tier behaviour between the node firmware and the gateway:
 
-* A node without a microphone reports eight zero bands. That is "no data", not a silent hive,
-  so it must not be diagnosed as queenless (it used to be: 95% QUEENLESS_DISTRESS on every frame).
+* Sound never raises an alert, with or without a microphone. An earlier version called a hive
+  queenless or about to swarm from one frequency band.
 * The Frame v2 sequence counter is used to drop retransmissions and to measure delivery.
 * A database created by an older gateway (sensor columns NOT NULL) is migrated in place.
 * A hive whose latest frame carries sentinels must still be viewable (it used to return HTTP 500).
@@ -66,7 +66,9 @@ def live_client(tmp_path, monkeypatch):
     monkeypatch.setattr(server, "DB_PATH", tmp_path / "live.db")
     monkeypatch.setattr(server, "BEEVIL_DEMO_MODE", False)
     monkeypatch.setattr(server, "BEEVIL_API_KEY", "test-key")
+    monkeypatch.setattr(server, "BEEVIL_VIEW_PASSWORD", "test-password")
     with TestClient(server.app, headers={"X-API-Key": "test-key"}) as client:
+        assert client.post("/api/v1/login", json={"password": "test-password"}).status_code == 200
         yield client
 
 
@@ -79,33 +81,17 @@ def demo_client(tmp_path, monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# No microphone is not a silent hive
+# Alerts come from measured values only
 # ---------------------------------------------------------------------------
-def test_frame_without_microphone_is_not_diagnosed_queenless(live_client):
-    r = post(live_client, bands=NO_MIC)
-    assert r.status_code == 200
-    body = r.json()
-    assert body["audio_present"] is False
-    assert body["diagnosis"] != "QUEENLESS_DISTRESS"
-    assert body["confidence"] <= 0.6, "without audio the confidence must stay low"
+@pytest.mark.parametrize("bands", [NO_MIC, LOW_QUEEN_BAND, (0, 0, 0, 0, 255, 0, 0, 0)])
+def test_sound_never_raises_an_alert(live_client, bands):
+    assert post(live_client, bands=bands).json()["alerts"] == []
     assert count("SELECT COUNT(*) FROM alerts") == 0
 
 
-def test_low_queen_band_with_audio_still_raises_queenless(live_client):
-    body = post(live_client, bands=LOW_QUEEN_BAND).json()
-    assert body["audio_present"] is True
-    assert body["diagnosis"] == "QUEENLESS_DISTRESS"
-    assert count("SELECT COUNT(*) FROM alerts") == 1
-
-
-def test_thermal_rule_still_fires_without_audio(live_client):
-    body = post(live_client, brood=2900, bands=NO_MIC).json()  # 29.0 C brood temperature
-    assert body["diagnosis"] == "THERMAL_STRESS"
-
-
-def test_co2_rule_still_fires_without_audio(live_client):
-    body = post(live_client, co2=3500, bands=NO_MIC).json()
-    assert body["diagnosis"] == "PRE_SWARM_WARNING"
+def test_cool_nest_and_co2_raise_alerts_without_audio(live_client):
+    assert post(live_client, seq=1, brood=2900).json()["alerts"] == ["NEST_COOL"]
+    assert post(live_client, hive=2, co2=3500).json()["alerts"] == ["HIGH_CO2"]
 
 
 # ---------------------------------------------------------------------------
@@ -169,8 +155,7 @@ def test_receiver_treats_a_duplicate_ack_as_delivered(monkeypatch):
     class FakeResponse:
         status = 200
         def read(self):
-            return json.dumps({"status": "DUPLICATE", "seq_state": "DUPLICATE",
-                               "diagnosis": None, "confidence": None}).encode()
+            return json.dumps({"status": "DUPLICATE", "seq_state": "DUPLICATE"}).encode()
         def __enter__(self):
             return self
         def __exit__(self, *exc):
@@ -187,58 +172,58 @@ def test_hive_detail_survives_a_frame_with_missing_sensors(demo_client):
     assert post(demo_client, hive=7).status_code == 200
     r = demo_client.get("/api/v1/hives/7")
     assert r.status_code == 200
-    body = r.json()
-    assert "varroa_analytics" not in body and "honey_forecast" not in body
+    assert set(r.json()) == {"hive", "recent_telemetry", "recent_alerts"}  # no invented forecasts
 
 
 # ---------------------------------------------------------------------------
 # Schema migration for databases created by older gateways
 # ---------------------------------------------------------------------------
-def test_legacy_not_null_database_is_migrated_in_place(tmp_path, monkeypatch):
-    db = tmp_path / "legacy.db"
-    legacy_ddl = server.TELEMETRY_DDL.format(name="telemetry")
-    for column in server._NULLABLE_SENSOR_COLUMNS:
-        legacy_ddl = legacy_ddl.replace(f"{column} REAL,", f"{column} REAL NOT NULL,")
-    conn = sqlite3.connect(db)
-    conn.executescript(
-        "CREATE TABLE hives (hive_id INTEGER PRIMARY KEY, name TEXT NOT NULL, location TEXT NOT NULL, "
-        "queen_age_months INTEGER DEFAULT 6, installation_date TEXT NOT NULL, tare_weight_kg REAL DEFAULT 22.5, "
-        "status TEXT DEFAULT 'HEALTHY', last_seen_epoch INTEGER DEFAULT 0, last_health_score REAL DEFAULT 98.5);"
-        + legacy_ddl
-    )
-    conn.execute(
-        "INSERT INTO telemetry (hive_id, timestamp, epoch_sec, brood_core_temp, frame_t1, frame_t2, frame_t3, frame_t4, "
-        "frame_t5, humidity, voc_gas_res, co2_ppm, weight_kg, lux, tilt_deg, fft_b1, fft_b2, fft_b3, fft_b4, fft_b5, "
-        "fft_b6, fft_b7, fft_b8, ai_diagnosis, ai_confidence) VALUES (3, 't', 1, 34.8, 33, 33, 33, 33, 33, 50, 100, "
-        "800, 30, 1000, 0, .1, .1, .1, .1, .1, .1, .1, .1, 'HEALTHY_NORMAL', 0.9);"
-    )
-    conn.commit()
-    conn.close()
+OLD_DATABASE = """
+CREATE TABLE hives (hive_id INTEGER PRIMARY KEY, name TEXT NOT NULL, location TEXT NOT NULL, queen_age_months INTEGER DEFAULT 6,
+  installation_date TEXT NOT NULL, tare_weight_kg REAL DEFAULT 22.5, status TEXT DEFAULT 'HEALTHY', last_seen_epoch INTEGER DEFAULT 0,
+  last_health_score REAL DEFAULT 98.5);
+CREATE TABLE telemetry (id INTEGER PRIMARY KEY AUTOINCREMENT, hive_id INTEGER NOT NULL, timestamp TEXT NOT NULL, epoch_sec INTEGER NOT NULL,
+  brood_core_temp REAL NOT NULL, frame_t1 REAL NOT NULL, frame_t2 REAL NOT NULL, frame_t3 REAL NOT NULL, frame_t4 REAL NOT NULL, frame_t5 REAL NOT NULL,
+  humidity REAL NOT NULL, voc_gas_res REAL NOT NULL, co2_ppm REAL NOT NULL, weight_kg REAL NOT NULL, lux REAL NOT NULL, tilt_deg REAL NOT NULL,
+  fft_b1 REAL NOT NULL, fft_b2 REAL NOT NULL, fft_b3 REAL NOT NULL, fft_b4 REAL NOT NULL, fft_b5 REAL NOT NULL, fft_b6 REAL NOT NULL,
+  fft_b7 REAL NOT NULL, fft_b8 REAL NOT NULL, ai_diagnosis TEXT NOT NULL, ai_confidence REAL NOT NULL, rssi_dbm INTEGER,
+  FOREIGN KEY (hive_id) REFERENCES hives (hive_id));
+CREATE INDEX idx_telemetry_hive_time ON telemetry (hive_id, epoch_sec DESC);
+CREATE TABLE alerts (id INTEGER PRIMARY KEY AUTOINCREMENT, hive_id INTEGER NOT NULL, timestamp TEXT NOT NULL, epoch_sec INTEGER NOT NULL,
+  alert_type TEXT NOT NULL, severity TEXT NOT NULL, message TEXT NOT NULL, confidence REAL NOT NULL, resolved INTEGER DEFAULT 0);
+INSERT INTO telemetry VALUES (1, 3, 't', 1, 34.8, 33, 33, 33, 33, 33, 50, 100, 800, 30, 1000, 0, .1, .1, .1, .1, .1, .1, .1, .1, 'HEALTHY_NORMAL', 0.9, -77);
+INSERT INTO alerts VALUES (1, 3, 't', 1, 'QUEENLESS_DISTRESS', 'WARNING', 'AI Diagnostic Alert', 0.95, 0);
+PRAGMA user_version = 2;
+"""
 
+
+def test_old_database_keeps_its_readings_and_loses_the_invented_labels(tmp_path, monkeypatch):
+    db = tmp_path / "old.db"
+    with sqlite3.connect(db) as conn:
+        conn.executescript(OLD_DATABASE)
     monkeypatch.setattr(server, "DB_PATH", db)
+    for _ in range(2):  # a second start must change nothing
+        server.init_database()
+    with server.closing(server.get_db()) as conn:
+        row = dict(conn.execute("SELECT * FROM telemetry").fetchone())
+        assert (row["brood_core_temp"], row["nest_temp"], row["rssi_dbm"], row["fft_b8"]) == (34.8, 34.8, -77, 0.1)
+        assert not {"ai_diagnosis", "ai_confidence"} & set(row)
+        assert conn.execute("SELECT resolved FROM alerts").fetchone()[0] == 1
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == server.SCHEMA_VERSION
+        assert not conn.execute("SELECT name FROM sqlite_master WHERE name LIKE '%legacy'").fetchall()
+        assert not conn.execute("PRAGMA foreign_key_check").fetchall()
     monkeypatch.setattr(server, "BEEVIL_API_KEY", "test-key")
     monkeypatch.setattr(server, "BEEVIL_DEMO_MODE", False)
-    server.init_database()
-
-    conn = sqlite3.connect(db)
-    notnull = {r[1]: r[3] for r in conn.execute("PRAGMA table_info(telemetry)")}
-    assert not any(notnull[c] for c in server._NULLABLE_SENSOR_COLUMNS)
-    assert conn.execute("SELECT COUNT(*) FROM telemetry").fetchone()[0] == 1, "existing rows must survive"
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == server.SCHEMA_VERSION
-    assert conn.execute("SELECT name FROM sqlite_master WHERE name='telemetry_legacy'").fetchone() is None
-    conn.close()
-
     with TestClient(server.app, headers={"X-API-Key": "test-key"}) as client:
-        assert post(client).status_code == 200  # a sentinel frame no longer violates NOT NULL
+        assert post(client).status_code == 200  # a frame with missing sensors fits the new table
 
 
 def test_empty_live_registry_and_absent_sensors(live_client):
     p = unpack_lora_payload(v2_frame(hive=91, brood=-9999))
     r = live_client.post("/api/v1/telemetry", json={**p, "rssi_dbm": -95})
-    assert r.json()["diagnosis"] == "INSUFFICIENT_DATA"
+    assert r.json()["alerts"] == [] and r.json()["nest_temp"] is None
     data = live_client.get("/api/v1/hives/91").json()
-    assert data["hive"]["status"] == "UNKNOWN"
-    assert data["hive"]["last_health_score"] is None
+    assert data["hive"]["status"] == "NO_TEMPERATURE"
     assert data["recent_telemetry"][0]["rssi_dbm"] == -95
     assert not data["recent_alerts"]
     assert count("SELECT COUNT(*) FROM pragma_foreign_key_check") == 0

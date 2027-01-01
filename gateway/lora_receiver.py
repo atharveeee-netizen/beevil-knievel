@@ -1,11 +1,10 @@
-"""
-BEEVIL KNIEVEL - LORAWAN / LORA UART PACKET RECEIVER DAEMON
-===========================================================
-Linux background daemon for Raspberry Pi 3B+ + Waveshare SX1262 LoRa HAT (Ebyte E22-900T22S).
-- Interfaces with Semtech SX1262 via UART (/dev/ttyAMA0, /dev/ttyS0, /dev/ttyUSB0).
-- Operates on 865.0625 MHz (India WPC De-licensed Band).
-- Unpacks both canonical 36-byte (v2) and legacy 33-byte (v1) binary payloads.
-- Dispatches parsed telemetry directly into the local FastAPI Edge Gateway.
+"""Radio receiver service: reads frames from a serial port and posts them to the gateway.
+
+The port belongs to a second RAK4631 running firmware/receiver (recommended), or to a Waveshare HAT
+with an Ebyte E22-900T22S, which may not be able to receive the node's packets.
+
+If BEEVIL_RADIO_KEY holds the master key, only signed frames are passed on. Without it, only
+unsigned frames are, and anyone nearby with a radio could send false readings.
 """
 
 from binascii import crc_hqx
@@ -20,6 +19,7 @@ import urllib.request
 import urllib.error
 
 # Import canonical spec
+from gateway.frame_auth import SIZE as SIGNED_SIZE, check_tag, node_key
 from gateway.beevil_spec import (
     PAYLOAD_V1_FORMAT,
     PAYLOAD_V1_SIZE,
@@ -34,7 +34,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("BeevilLoRa")
 
-GATEWAY_API_URL = "http://127.0.0.1:8000/api/v1/telemetry"
+GATEWAY_API_URL = os.getenv("BEEVIL_GATEWAY_URL", "http://127.0.0.1:8000") + "/api/v1/telemetry"
 
 # Retain backward-compatible references
 PAYLOAD_FORMAT = PAYLOAD_V1_FORMAT
@@ -79,6 +79,30 @@ def unpack_lora_payload(raw_bytes: bytes) -> Optional[Dict[str, Any]]:
     }
 
 
+def read_radio_frame(raw: bytes, master: Optional[bytes] = None) -> Optional[Dict[str, Any]]:
+    """One radio frame as a reading, or None if it is refused.
+
+    The gateway checks that the counter of a signed frame is new, in the transaction that stores it.
+    """
+    counter = None
+    if master and len(raw) != SIGNED_SIZE:
+        logger.warning("Unsigned frame refused: BEEVIL_RADIO_KEY is set")
+        return None
+    if len(raw) == SIGNED_SIZE:
+        if not master:
+            logger.warning("Signed frame refused: set BEEVIL_RADIO_KEY to check it")
+            return None
+        try:
+            raw, counter = check_tag(raw, node_key(master, int.from_bytes(raw[:2], "little")))
+        except ValueError as exc:
+            logger.warning("Frame refused: %s", exc)
+            return None
+    data = unpack_lora_payload(raw)
+    if data and counter is not None:
+        data["auth_counter"] = counter
+    return data
+
+
 def forward_to_gateway_api(payload_dict: Dict[str, Any]) -> bool:
     """HTTP POST to local FastAPI server."""
     try:
@@ -92,9 +116,9 @@ def forward_to_gateway_api(payload_dict: Dict[str, Any]) -> bool:
             if resp.status == 200:
                 resp_data = json.loads(resp.read().decode())
                 if resp_data.get("status") == "DUPLICATE":
-                    logger.info(f"Hive #{payload_dict['hive_id']:03d} seq {payload_dict.get('seq')} ignored ({resp_data.get('seq_state')})")
-                    return True
-                logger.info(f"⚡ Hive #{payload_dict['hive_id']:03d} -> AI: {resp_data.get('diagnosis')} ({(resp_data.get('confidence') or 0)*100:.1f}%) in {resp_data.get('inference_ms')}ms")
+                    logger.info("Hive %s: frame %s not stored again (%s)", payload_dict["hive_id"], payload_dict.get("seq"), resp_data.get("seq_state"))
+                else:
+                    logger.info("Hive %s: stored, alerts: %s", payload_dict["hive_id"], ", ".join(resp_data.get("alerts") or []) or "none")
                 return True
     except urllib.error.URLError as e:
         logger.error(f"Failed to post to local Gateway API: {e}")
@@ -105,7 +129,7 @@ def forward_to_gateway_api(payload_dict: Dict[str, Any]) -> bool:
 
 # E22 transparent UART mode. RSSI is optional, unsigned byte minus 256 dBm.
 UART_BURST_FORMATS = {size + extra: (size, bool(extra))
-                      for size in (PAYLOAD_V1_SIZE, PAYLOAD_V2_SIZE) for extra in (0, 1)}
+                      for size in (PAYLOAD_V1_SIZE, PAYLOAD_V2_SIZE, SIGNED_SIZE) for extra in (0, 1)}
 
 
 @dataclass
@@ -113,6 +137,7 @@ class BurstStats:
     bursts_ok: int = 0
     bursts_rejected: int = 0
     bytes_rejected: int = 0
+    frames_refused: int = 0
     queue_drops: int = 0
     post_failures: int = 0
 
@@ -126,7 +151,7 @@ class UartPacketFramer:
         self.crc16 = crc16
         self.formats = {n + (2 if crc16 else 0): (size, has) for n, (size, has) in UART_BURST_FORMATS.items()
                         if (rssi is None or has == rssi) and
-                        (version is None or size == (PAYLOAD_V1_SIZE if version == 1 else PAYLOAD_V2_SIZE))}
+                        (version is None or (size == PAYLOAD_V1_SIZE) == (version == 1))}
 
     def reject(self, n):
         self.stats.bursts_rejected += 1
@@ -155,6 +180,9 @@ def run_lora_listener(serial_port=None, baudrate=9600, gap_s=.020, stop_event=No
     if not 0 < gap_s <= 1:
         raise ValueError("Set the inter-burst gap in seconds, up to 1 s")
     framer = UartPacketFramer(version=version, rssi=rssi, crc16=crc16)
+    master = bytes.fromhex(os.getenv("BEEVIL_RADIO_KEY", "")) or None
+    if master and len(master) != 32:
+        raise ValueError("BEEVIL_RADIO_KEY must be 64 hexadecimal digits")
     stop = stop_event or Event()
     ports = [serial_port] if serial_port else ["/dev/ttyAMA0", "/dev/ttyS0", "/dev/ttyUSB0", "COM3", "COM4"]
     for port in ports:
@@ -202,14 +230,17 @@ def run_lora_listener(serial_port=None, baudrate=9600, gap_s=.020, stop_event=No
                 result = framer.frame_from_burst(burst)
                 if result:
                     frame, strength = result
-                    data = unpack_lora_payload(frame)
-                    if strength is not None:
-                        data["rssi_dbm"] = strength
-                    try:
-                        pending.put_nowait(data)
-                    except Full:
-                        framer.stats.queue_drops += 1
-                        logger.warning("Gateway queue full, dropped burst")
+                    data = read_radio_frame(frame, master)
+                    if data is None:
+                        framer.stats.frames_refused += 1
+                    else:
+                        if strength is not None:
+                            data["rssi_dbm"] = strength
+                        try:
+                            pending.put_nowait(data)
+                        except Full:
+                            framer.stats.queue_drops += 1
+                            logger.warning("Gateway queue full, dropped burst")
             count = 0
             burst.clear()
     except KeyboardInterrupt:

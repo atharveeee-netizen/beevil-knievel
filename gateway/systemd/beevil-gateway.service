@@ -1,5 +1,5 @@
 [Unit]
-Description=Beevil Knievel Linux Edge Gateway Server (FastAPI + AI Engine)
+Description=Beevil Knievel gateway and dashboard
 After=network.target
 
 [Service]

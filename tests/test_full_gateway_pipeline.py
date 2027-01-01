@@ -21,7 +21,7 @@ from fastapi.testclient import TestClient
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
-from gateway.server import app, init_database, get_db, ai_engine, DIAGNOSTIC_CLASSES
+from gateway.server import app, init_database
 from gateway.lora_receiver import unpack_lora_payload, PAYLOAD_FORMAT, PAYLOAD_SIZE
 import struct
 
@@ -31,21 +31,20 @@ def client():
     with TestClient(app) as c:
         yield c
 
-def test_root_endpoint(client):
-    resp = client.get("/")
-    assert resp.status_code == 200
-    data = resp.json()
-    assert data.get("status") == "ONLINE"
-    assert data.get("registered_hives") == 100
-    assert "Edge" in data.get("engine", "")
+def test_dashboard_page_and_its_files(client):
+    page = client.get("/")
+    assert page.status_code == 200 and "text/html" in page.headers["content-type"]
+    for path in ("/static/app.js", "/static/style.css"):
+        assert path in page.text and client.get(path).status_code == 200
+    assert client.get("/api/v1/status").json()["mode"] == "DEMO"
 
-def test_hives_overview(client):
-    resp = client.get("/api/v1/hives")
-    assert resp.status_code == 200
-    data = resp.json()
-    hives = data.get("hives", [])
-    assert len(hives) == 100, f"Expected 100 hives, found {len(hives)}"
-    assert hives[0]["name"] == "Hive-001"
+
+def test_new_gateway_has_no_invented_hives(tmp_path, monkeypatch):
+    import gateway.server as server
+    monkeypatch.setattr(server, "DB_PATH", tmp_path / "new.db")
+    with TestClient(app) as c:
+        assert c.get("/api/v1/hives").json() == {"count": 0, "hives": []}
+
 
 def test_telemetry_ingest_nominal(client):
     payload = {
@@ -65,9 +64,8 @@ def test_telemetry_ingest_nominal(client):
     data = resp.json()
     assert data["status"] == "SUCCESS"
     assert data["hive_id"] == 1
-    assert data["diagnosis"] in ["QUEEN_PRESENT", "HEALTHY_NORMAL"]
-    assert "decision_score" in data
-    assert 0.0 < data["decision_score"] <= 1.0
+    assert data["alerts"] == []
+    assert not {"diagnosis", "confidence", "decision_score"} & set(data)
 
 def test_telemetry_ingest_anomalies(client):
     # Test 1: Theft / Knockdown
@@ -86,8 +84,7 @@ def test_telemetry_ingest_anomalies(client):
     resp = client.post("/api/v1/telemetry", json=theft_payload)
     assert resp.status_code == 200
     data = resp.json()
-    assert data["diagnosis"] == "TAMPER_THEFT"
-    assert data["decision_score"] >= 0.85
+    assert data["alerts"] == ["TILTED"]
 
     # Test 2: Thermal Stress
     cold_payload = {
@@ -104,7 +101,7 @@ def test_telemetry_ingest_anomalies(client):
     }
     resp = client.post("/api/v1/telemetry", json=cold_payload)
     assert resp.status_code == 200
-    assert resp.json()["diagnosis"] == "THERMAL_STRESS"
+    assert resp.json()["alerts"] == ["NEST_COOL"]
 
 def test_telemetry_strict_validation(client):
     """Verifies that missing or invalid telemetry yields HTTP 422 Unprocessable Entity."""
@@ -151,7 +148,7 @@ def test_hive_detail_and_alerts(client):
     assert resp.status_code == 200
     alerts = resp.json().get("alerts", [])
     assert len(alerts) >= 1
-    assert any(a["alert_type"] == "TAMPER_THEFT" for a in alerts)
+    assert any(a["alert_type"] == "TILTED" for a in alerts)
 
 def test_lora_binary_unpacking_and_gateway_e2e(client):
     """Verifies that 33-byte radio packets unpack accurately and ingest into FastAPI."""
@@ -202,10 +199,10 @@ def test_frame_v2_and_alert_flag_isolation(client):
     from gateway.beevil_spec import (
         PAYLOAD_V2_FORMAT, PAYLOAD_V2_SIZE,
         PAYLOAD_V1_FORMAT, PAYLOAD_V1_SIZE,
-        ALERT_FLAG_QUEENLESS_CUSUM
+        ALERT_FLAG_BROOD_COOLING
     )
 
-    # 1. Construct 36-byte v2 frame with Queenless CUSUM flag (0x80) and normal tilt (2 deg)
+    # 1. Construct 36-byte v2 frame with the cooling flag (0x80) and normal tilt (2 deg)
     v2_frame = struct.pack(
         PAYLOAD_V2_FORMAT,
         15,                 # hive_id
@@ -218,7 +215,7 @@ def test_frame_v2_and_alert_flag_isolation(client):
         2850,               # weight 28.50 kg
         25000,              # lux 25000
         2,                  # tilt_deg strictly 2 deg (normal)
-        ALERT_FLAG_QUEENLESS_CUSUM, # flags = 0x80
+        ALERT_FLAG_BROOD_COOLING, # flags = 0x80
         10, 20, 30, 40, 50, 60, 70, 80 # 8 FFT bands
     )
     assert len(v2_frame) == 36 == PAYLOAD_V2_SIZE
@@ -237,7 +234,7 @@ def test_frame_v2_and_alert_flag_isolation(client):
     assert resp.status_code == 200
     data = resp.json()
     assert data["status"] == "SUCCESS"
-    assert data["diagnosis"] == "QUEENLESS_DISTRESS"  # Correctly diagnosed without 422!
+    assert data["alerts"] == ["NEST_COOLING"]  # named after what was measured, not after a cause
 
     # 2. Test legacy v1 frame with bit-packed collision (tilt = 2 | 0x80 = 130)
     # unpack_lora_payload should separate it into clean_tilt=2 and flags=0x80
@@ -265,28 +262,7 @@ def test_frame_v2_and_alert_flag_isolation(client):
     # Ingest legacy frame: MUST succeed and NOT trigger HTTP 422
     resp_v1 = client.post("/api/v1/telemetry", json=unpacked_v1)
     assert resp_v1.status_code == 200
-    assert resp_v1.json()["diagnosis"] == "QUEENLESS_DISTRESS"
-
-
-@pytest.mark.parametrize("flag_bit", [0x80, 0x40, 0x10])
-def test_flag_override_diagnosis_matches_taxonomy(flag_bit):
-    """
-    Every flag-triggered override branch of EdgeDiagnosticEngine.predict() must
-    return a diagnosis/class_id pair that is actually present in
-    DIAGNOSTIC_CLASSES, and its probabilities dict must peak at that same
-    class -- not at a near-uniform distribution caused by comparing against a
-    string that never appears in the taxonomy.
-    """
-    result = ai_engine.predict(sensor_16=[34.8] * 15, fft_8=[0.1] * 8, tilt_deg=20.0 if flag_bit == 0x10 else 0.0, flags=flag_bit)
-
-    assert result["diagnosis"] in DIAGNOSTIC_CLASSES
-    assert DIAGNOSTIC_CLASSES[result["class_id"]] == result["diagnosis"]
-
-    probs = result["probabilities"]
-    assert set(probs.keys()) == set(DIAGNOSTIC_CLASSES)
-    predicted_prob = probs[result["diagnosis"]]
-    assert predicted_prob == max(probs.values())
-    assert predicted_prob == pytest.approx(result["confidence"])
+    assert resp_v1.json()["alerts"] == ["NEST_COOLING"]
 
 
 def test_sentinel_unconnected_sensor_preservation(client):
@@ -329,16 +305,3 @@ def test_sentinel_unconnected_sensor_preservation(client):
     assert res_data["status"] == "SUCCESS"
     assert res_data["hive_id"] == 22
 
-
-if __name__ == "__main__":
-    init_database()
-    with TestClient(app) as test_c:
-        test_root_endpoint(test_c)
-        test_hives_overview(test_c)
-        test_telemetry_ingest_nominal(test_c)
-        test_telemetry_ingest_anomalies(test_c)
-        test_telemetry_strict_validation(test_c)
-        test_hive_detail_and_alerts(test_c)
-        test_lora_binary_unpacking_and_gateway_e2e(test_c)
-        test_frame_v2_and_alert_flag_isolation(test_c)
-    print("All gateway pipeline tests passed successfully!")

@@ -1,166 +1,195 @@
-"""
-BEEVIL KNIEVEL - EDGE GATEWAY SERVER (Linux / Raspberry Pi 3B+)
-================================================================
-High-Performance Local Edge Gateway Server:
-- Real-Time LoRaWAN / LoRa Packet Ingestion for 100 Hives
-- Multi-Modal AI Inference (Audio Spectrogram + 16-Sensor Fusion)
-- SQLite WAL (Write-Ahead Logging) 100-Hive Time-Series Database
-- REST API + Live WebSockets for Web & Mobile Dashboard
-- Automated Emergency Alerts (Telegram / Local Webhook)
-"""
+"""Beevil Knievel gateway: stores hive readings, raises alerts and serves the dashboard.
 
-import os
-import sys
-import time
-import json
-import sqlite3
+Runs on a Raspberry Pi or a PC without the internet. Readings arrive by HTTP from
+gateway.lora_receiver (radio) or gateway.usb_node (a node on a USB cable).
+
+Alerts are fixed limits on measured values, or flags set by the node. Their names say what was
+measured. None of them names a cause such as queen loss, swarming or mites, because nothing in
+this project has shown that it can detect those. Sound is stored but never raises an alert.
+"""
 import asyncio
+from contextlib import asynccontextmanager, closing
 from datetime import datetime, timezone
-from typing import List, Dict, Any, Optional
-from pathlib import Path
-
-# Ensure UTF-8 stdout for Windows consoles
-if hasattr(sys.stdout, 'reconfigure'):
-    try:
-        sys.stdout.reconfigure(encoding='utf-8', errors='replace')
-    except Exception:
-        pass
-if hasattr(sys.stderr, 'reconfigure'):
-    try:
-        sys.stderr.reconfigure(encoding='utf-8', errors='replace')
-    except Exception:
-        pass
-
 import hmac
+import json
+import os
+from pathlib import Path
+import secrets
+import sqlite3
+import time
+from typing import Annotated, Any, Dict, List, Optional
 
-from fastapi import Depends, FastAPI, Header, WebSocket, WebSocketDisconnect, HTTPException, Query, BackgroundTasks
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 import uvicorn
-import numpy as np
 
-# Optional PyTorch / TorchScript
-try:
-    import torch
-    TORCH_AVAILABLE = True
-except ImportError:
-    TORCH_AVAILABLE = False
+from gateway.beevil_spec import ALERT_FLAG_BROOD_COOLING, ALERT_FLAG_LOW_BATTERY_SOC, ALERT_FLAG_TILT_TAMPER, STATUS_FLAG_DEMO
+from gateway.frame_auth import accept_counter
+from gateway.telegram_notifier import send_telegram_alert
 
-# -----------------------------------------------------------------------------
-# CONFIGURATION & ENVIRONMENT VARIABLES
-# -----------------------------------------------------------------------------
 BASE_DIR = Path(__file__).resolve().parent
-REPO_ROOT = BASE_DIR.parent
+STATIC = BASE_DIR / "static"
 DB_PATH = Path(os.getenv("BEEVIL_DB_PATH", str(BASE_DIR / "beevil_telemetry.db")))
-MODEL_PATH = Path(os.getenv("BEEVIL_MODEL_PATH", str(BASE_DIR / "models" / "fusion_net.pt")))
-NORM_PARAMS_PATH = REPO_ROOT / "TinyML Model" / "norm_params.json"
-# Live by default: demo mode fills an empty database with 100 invented hives.
+# Demo mode: works without a key or password, and the dashboard says that the data is simulated.
 BEEVIL_DEMO_MODE = os.getenv("BEEVIL_DEMO_MODE", "false").lower() in ("true", "1", "yes")
-BEEVIL_API_HOST = os.getenv("BEEVIL_API_HOST", "0.0.0.0")
+BEEVIL_API_HOST = os.getenv("BEEVIL_API_HOST", "127.0.0.1")
 BEEVIL_API_PORT = int(os.getenv("BEEVIL_API_PORT", "8000"))
-# Shared secret for posting readings. Mandatory in live mode, optional in demo mode.
-BEEVIL_API_KEY = os.getenv("BEEVIL_API_KEY", "")
+BEEVIL_API_KEY = os.getenv("BEEVIL_API_KEY", "")              # needed to post readings
+BEEVIL_VIEW_PASSWORD = os.getenv("BEEVIL_VIEW_PASSWORD", "")  # needed to see them
 
-CORS_ORIGINS_RAW = os.getenv("BEEVIL_CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000,http://localhost:8000,http://127.0.0.1:8000")
-CORS_ORIGINS = [orig.strip() for orig in CORS_ORIGINS_RAW.split(",") if orig.strip()]
+SILENT_AFTER_S = 30 * 60  # a field node reports every five minutes
 
-DIAGNOSTIC_CLASSES = [
-    "HEALTHY_NORMAL",       # 0
-    "QUEEN_PRESENT",        # 1
-    "QUEENLESS_DISTRESS",   # 2
-    "PRE_SWARM_WARNING",    # 3
-    "ACTIVE_SWARM",         # 4
-    "VARROA_HIGH",          # 5
-    "THERMAL_STRESS",       # 6
-    "TAMPER_THEFT"          # 7
-]
+# --------------------------------------------------------------------------- alerts
+ALERTS = {
+    "TILTED": ("CRITICAL", "Hive tilted by more than 15 degrees"),
+    "NEST_COLD": ("CRITICAL", "Nest below 20 °C"),
+    "NEST_COOLING": ("WARNING", "Nest is cooling"),
+    "NEST_COOL": ("WARNING", "Nest below 31.5 °C"),
+    "HIGH_CO2": ("WARNING", "CO2 above 2,800 ppm"),
+    "LOW_BATTERY": ("WARNING", "Low battery"),
+}
 
-# -----------------------------------------------------------------------------
-# DATABASE INITIALIZATION (SQLite WAL Mode for 100-Hive Scale)
-# -----------------------------------------------------------------------------
+
+def check_reading(nest_c: Optional[float], tilt_deg: Optional[float], co2_ppm: Optional[float], flags: int):
+    """(alerts this reading raises, alerts it can clear).
+
+    A missing sensor clears nothing: a broken probe must not look like a recovery. Each limit has a
+    margin before it clears, so a value that hovers at the limit does not raise alert after alert.
+    """
+    raised, cleared = set(), set()
+    if flags & ALERT_FLAG_TILT_TAMPER or (tilt_deg is not None and tilt_deg > 15):
+        raised.add("TILTED")
+    elif tilt_deg is not None and tilt_deg < 12:
+        cleared.add("TILTED")
+    if co2_ppm is not None:
+        if co2_ppm > 2800:
+            raised.add("HIGH_CO2")
+        elif co2_ppm < 2600:
+            cleared.add("HIGH_CO2")
+    cold = nest_c is not None and nest_c < 20
+    cooling = bool(flags & ALERT_FLAG_BROOD_COOLING) and not cold
+    cool = nest_c is not None and nest_c < 31.5 and not cold and not cooling
+    raised |= {name for name, on in (("NEST_COLD", cold), ("NEST_COOLING", cooling), ("NEST_COOL", cool)) if on}
+    if nest_c is not None:
+        cleared |= {name for name, off in (("NEST_COLD", nest_c > 20.5), ("NEST_COOLING", not cooling),
+                                           ("NEST_COOL", nest_c > 32 or cooling or cold)) if off}
+    if flags & ALERT_FLAG_LOW_BATTERY_SOC:
+        raised.add("LOW_BATTERY")
+    return raised, cleared - raised
+
+
+# --------------------------------------------------------------------------- database
+SCHEMA_VERSION = 3
+
+HIVES_DDL = """
+CREATE TABLE IF NOT EXISTS hives (
+    hive_id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    location TEXT NOT NULL,
+    installation_date TEXT NOT NULL,
+    last_seen_epoch INTEGER DEFAULT 0
+)"""
+
+TELEMETRY_DDL = """
+CREATE TABLE IF NOT EXISTS telemetry (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    hive_id INTEGER NOT NULL REFERENCES hives (hive_id),
+    timestamp TEXT NOT NULL,
+    epoch_sec INTEGER NOT NULL,
+    nest_temp REAL,
+    brood_core_temp REAL,
+    frame_t1 REAL, frame_t2 REAL, frame_t3 REAL, frame_t4 REAL, frame_t5 REAL,
+    humidity REAL, voc_gas_res REAL, co2_ppm REAL, weight_kg REAL, lux REAL, tilt_deg REAL,
+    fft_b1 REAL, fft_b2 REAL, fft_b3 REAL, fft_b4 REAL, fft_b5 REAL, fft_b6 REAL, fft_b7 REAL, fft_b8 REAL,
+    flags INTEGER NOT NULL DEFAULT 0,
+    rssi_dbm INTEGER
+)"""
+
+ALERTS_DDL = """
+CREATE TABLE IF NOT EXISTS alerts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    hive_id INTEGER NOT NULL REFERENCES hives (hive_id),
+    timestamp TEXT NOT NULL,
+    epoch_sec INTEGER NOT NULL,
+    alert_type TEXT NOT NULL,
+    severity TEXT NOT NULL,
+    message TEXT NOT NULL,
+    resolved INTEGER NOT NULL DEFAULT 0,
+    resolved_epoch INTEGER
+)"""
+
+LINK_DDL = """
+CREATE TABLE IF NOT EXISTS link_stats (
+    hive_id INTEGER PRIMARY KEY,
+    last_seq INTEGER NOT NULL,
+    last_rx_epoch INTEGER NOT NULL,
+    frames_accepted INTEGER NOT NULL DEFAULT 0,
+    frames_duplicate INTEGER NOT NULL DEFAULT 0,
+    frames_missed_est INTEGER NOT NULL DEFAULT 0,
+    seq_resets INTEGER NOT NULL DEFAULT 0
+)"""
+
+
 def get_db():
     conn = sqlite3.connect(str(DB_PATH), timeout=15.0, check_same_thread=False)
     conn.execute("PRAGMA foreign_keys=ON")
     conn.row_factory = sqlite3.Row
     return conn
 
-# Schema version, stored in SQLite's PRAGMA user_version.
-#   2: telemetry sensor columns are nullable (Frame v2 sentinels are stored as NULL)
-#      and a link_stats table tracks sequence gaps and duplicates.
-SCHEMA_VERSION = 2
 
-_NULLABLE_SENSOR_COLUMNS = (
-    "brood_core_temp", "frame_t1", "frame_t2", "frame_t3", "frame_t4", "frame_t5",
-    "humidity", "voc_gas_res", "co2_ppm", "weight_kg", "lux", "tilt_deg",
-)
-
-TELEMETRY_DDL = """
-CREATE TABLE IF NOT EXISTS {name} (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    hive_id INTEGER NOT NULL,
-    timestamp TEXT NOT NULL,
-    epoch_sec INTEGER NOT NULL,
-    brood_core_temp REAL,
-    frame_t1 REAL,
-    frame_t2 REAL,
-    frame_t3 REAL,
-    frame_t4 REAL,
-    frame_t5 REAL,
-    humidity REAL,
-    voc_gas_res REAL,
-    co2_ppm REAL,
-    weight_kg REAL,
-    lux REAL,
-    tilt_deg REAL,
-    fft_b1 REAL NOT NULL,
-    fft_b2 REAL NOT NULL,
-    fft_b3 REAL NOT NULL,
-    fft_b4 REAL NOT NULL,
-    fft_b5 REAL NOT NULL,
-    fft_b6 REAL NOT NULL,
-    fft_b7 REAL NOT NULL,
-    fft_b8 REAL NOT NULL,
-    ai_diagnosis TEXT NOT NULL,
-    ai_confidence REAL NOT NULL,
-    FOREIGN KEY (hive_id) REFERENCES hives (hive_id)
-);
-"""
+def _columns(conn, table):
+    return [r["name"] for r in conn.execute(f"PRAGMA table_info({table})")]
 
 
-def _apply_schema_migrations(cursor):
-    """Bring a database created by an older gateway up to SCHEMA_VERSION.
+def _migrate(conn):
+    """Bring a database from an older gateway up to date. Every reading is kept.
 
-    CREATE TABLE IF NOT EXISTS never alters an existing table, so a database created when
-    the sensor columns were NOT NULL would reject Frame v2 frames that carry sentinels for
-    unconnected sensors. SQLite cannot drop NOT NULL in place, so the table is rebuilt inside
-    one transaction and every row is preserved.
+    Older versions stored a diagnosis and a confidence for each reading. Both were invented by fixed
+    rules, so they are dropped, and alerts raised by those rules are closed.
     """
-    cursor.execute("PRAGMA table_info(telemetry);")
-    info = {row["name"]: row for row in cursor.fetchall()}
-    if any(info[c]["notnull"] for c in _NULLABLE_SENSOR_COLUMNS if c in info):
-        conn = cursor.connection
-        fk_was_on = cursor.execute("PRAGMA foreign_keys;").fetchone()[0]
-        try:
-            # LIVE-mode databases can hold telemetry for hives that were never registered, so
-            # foreign keys are switched off for the copy (the pragma only works outside a transaction).
-            cursor.execute("PRAGMA foreign_keys = OFF;")
-            if not conn.in_transaction:
-                cursor.execute("BEGIN;")
-            cursor.execute("ALTER TABLE telemetry RENAME TO telemetry_legacy;")
-            cursor.execute(TELEMETRY_DDL.format(name="telemetry"))
-            cursor.execute("PRAGMA table_info(telemetry);")
-            new_cols = {row["name"] for row in cursor.fetchall()}
-            shared = ", ".join(c for c in info if c in new_cols)
-            cursor.execute(f"INSERT INTO telemetry ({shared}) SELECT {shared} FROM telemetry_legacy;")
-            cursor.execute("DROP TABLE telemetry_legacy;")
-            conn.commit()
-            print("[DB] Migrated telemetry table: sensor columns are now nullable (rows preserved).")
-        except Exception:
-            conn.rollback()
-            raise
-        finally:
-            cursor.execute(f"PRAGMA foreign_keys = {'ON' if fk_was_on else 'OFF'};")
-    cursor.execute(f"PRAGMA user_version = {SCHEMA_VERSION};")
+    if conn.execute("PRAGMA user_version").fetchone()[0] >= SCHEMA_VERSION:
+        return
+    conn.execute("PRAGMA foreign_keys=OFF")  # has no effect inside a transaction
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        for table, ddl in (("telemetry", TELEMETRY_DDL), ("alerts", ALERTS_DDL)):
+            old = _columns(conn, table)
+            if not old:
+                continue
+            conn.execute(f"ALTER TABLE {table} RENAME TO {table}_legacy")
+            conn.execute(ddl)
+            shared = ", ".join(c for c in _columns(conn, table) if c in old)
+            conn.execute(f"INSERT INTO {table} ({shared}) SELECT {shared} FROM {table}_legacy")
+            conn.execute(f"DROP TABLE {table}_legacy")
+            conn.execute("UPDATE telemetry SET nest_temp = brood_core_temp" if table == "telemetry" else "UPDATE alerts SET resolved = 1")
+        conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.execute("PRAGMA foreign_keys=ON")
+
+
+def init_database():
+    with closing(get_db()) as conn:
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA synchronous=NORMAL")
+        conn.execute(HIVES_DDL)
+        _migrate(conn)
+        for ddl in (TELEMETRY_DDL, ALERTS_DDL, LINK_DDL,
+                    "CREATE TABLE IF NOT EXISTS verified_counter(hive INTEGER PRIMARY KEY, value INTEGER NOT NULL)",
+                    "CREATE INDEX IF NOT EXISTS idx_telemetry_hive_time ON telemetry (hive_id, epoch_sec DESC)",
+                    "CREATE INDEX IF NOT EXISTS idx_alerts_hive_time ON alerts (hive_id, epoch_sec DESC)",
+                    "CREATE INDEX IF NOT EXISTS idx_alerts_unresolved ON alerts (resolved, epoch_sec DESC)"):
+            conn.execute(ddl)
+        # Older versions could store readings for hives that were never registered.
+        conn.execute("""INSERT OR IGNORE INTO hives (hive_id, name, location, installation_date)
+                        SELECT DISTINCT hive_id, printf('Hive %d', hive_id), 'Unassigned', 'Unknown' FROM
+                        (SELECT hive_id FROM telemetry UNION SELECT hive_id FROM alerts)""")
+        conn.commit()
 
 
 SEQ_MODULO = 1 << 16
@@ -168,33 +197,27 @@ SEQ_STALE_WINDOW = 8  # a frame this far behind the last accepted one is a dupli
 
 
 def track_sequence(cursor, hive_id: int, seq: Optional[int], now_epoch: int) -> Dict[str, Any]:
-    """Update per-hive link statistics from the Frame v2 sequence counter.
+    """Update link statistics from the 16-bit sequence counter of a v2 frame.
 
-    Returns {"state", "missed"}. State is one of UNSEQUENCED (v1 frame or no seq), FIRST, OK,
-    GAP, RESET, DUPLICATE, STALE. DUPLICATE and STALE mean the frame must not be stored again.
-
-    This finds retransmissions and gaps only. It is NOT replay protection: the frame has no
-    authentication tag, so a forged frame carrying a fresh sequence number is still accepted.
+    Returns {"state", "missed"}. State is UNSEQUENCED, FIRST, OK, GAP, RESET, DUPLICATE or STALE.
+    The last two mean that the frame must not be stored again. This finds repeats and gaps. It does
+    not stop a forged frame: that is what the signature (gateway/frame_auth.py) is for.
     """
     if seq is None:
         return {"state": "UNSEQUENCED", "missed": 0}
-    cursor.execute("SELECT last_seq FROM link_stats WHERE hive_id = ?;", (hive_id,))
-    row = cursor.fetchone()
+    row = cursor.execute("SELECT last_seq FROM link_stats WHERE hive_id = ?", (hive_id,)).fetchone()
     if row is None:
-        cursor.execute(
-            "INSERT INTO link_stats (hive_id, last_seq, last_rx_epoch, frames_accepted) VALUES (?, ?, ?, 1);",
-            (hive_id, seq, now_epoch),
-        )
+        cursor.execute("INSERT INTO link_stats (hive_id, last_seq, last_rx_epoch, frames_accepted) VALUES (?, ?, ?, 1)",
+                       (hive_id, seq, now_epoch))
         return {"state": "FIRST", "missed": 0}
 
-    last = row["last_seq"]
-    ahead = (seq - last) % SEQ_MODULO
-    behind = (last - seq) % SEQ_MODULO
+    ahead = (seq - row["last_seq"]) % SEQ_MODULO
+    behind = (row["last_seq"] - seq) % SEQ_MODULO
     missed = 0
     if ahead == 0:
         state = "DUPLICATE"
     elif seq <= 2 and ahead > SEQ_STALE_WINDOW:
-        state = "RESET"  # counter restarted, i.e. the node rebooted
+        state = "RESET"  # counter restarted: the node rebooted
     elif ahead < SEQ_MODULO // 2:
         missed = ahead - 1
         state = "OK" if missed == 0 else "GAP"
@@ -204,668 +227,287 @@ def track_sequence(cursor, hive_id: int, seq: Optional[int], now_epoch: int) -> 
         state = "RESET"
 
     if state in ("DUPLICATE", "STALE"):
-        cursor.execute("UPDATE link_stats SET frames_duplicate = frames_duplicate + 1 WHERE hive_id = ?;", (hive_id,))
+        cursor.execute("UPDATE link_stats SET frames_duplicate = frames_duplicate + 1 WHERE hive_id = ?", (hive_id,))
     else:
-        cursor.execute(
-            """UPDATE link_stats SET last_seq = ?, last_rx_epoch = ?, frames_accepted = frames_accepted + 1,
-               frames_missed_est = frames_missed_est + ?, seq_resets = seq_resets + ? WHERE hive_id = ?;""",
-            (seq, now_epoch, missed, 1 if state == "RESET" else 0, hive_id),
-        )
+        cursor.execute("""UPDATE link_stats SET last_seq = ?, last_rx_epoch = ?, frames_accepted = frames_accepted + 1,
+                          frames_missed_est = frames_missed_est + ?, seq_resets = seq_resets + ? WHERE hive_id = ?""",
+                       (seq, now_epoch, missed, state == "RESET", hive_id))
     return {"state": state, "missed": missed}
 
 
-def init_database():
-    conn = get_db()
-    cursor = conn.cursor()
-    
-    cursor.execute("PRAGMA journal_mode=WAL;")
-    cursor.execute("PRAGMA synchronous=NORMAL;")
-    cursor.execute("PRAGMA foreign_keys=ON;")
+# --------------------------------------------------------------------------- readings
+Celsius = Annotated[float, Field(ge=-55, le=125)]
+Band = Annotated[float, Field(ge=0, le=1)]
 
-    # Table 1: Hives Inventory
-    cursor.execute("""
-    CREATE TABLE IF NOT EXISTS hives (
-        hive_id INTEGER PRIMARY KEY,
-        name TEXT NOT NULL,
-        location TEXT NOT NULL,
-        queen_age_months INTEGER DEFAULT 6,
-        installation_date TEXT NOT NULL,
-        tare_weight_kg REAL DEFAULT 22.5,
-        status TEXT DEFAULT 'HEALTHY',
-        last_seen_epoch INTEGER DEFAULT 0,
-        last_health_score REAL DEFAULT 98.5
-    );
-    """)
 
-    # Table 2: Multi-Sensor Telemetry
-    cursor.execute(TELEMETRY_DDL.format(name="telemetry"))
-    _apply_schema_migrations(cursor)
-
-    if "rssi_dbm" not in {r[1] for r in cursor.execute("PRAGMA table_info(telemetry)")}:
-        cursor.execute("ALTER TABLE telemetry ADD COLUMN rssi_dbm INTEGER")
-
-    # Table 3: Emergency Alerts
-    cursor.execute("""
-    CREATE TABLE IF NOT EXISTS alerts (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        hive_id INTEGER NOT NULL,
-        timestamp TEXT NOT NULL,
-        epoch_sec INTEGER NOT NULL,
-        alert_type TEXT NOT NULL,
-        severity TEXT NOT NULL,
-        message TEXT NOT NULL,
-        confidence REAL NOT NULL,
-        resolved INTEGER DEFAULT 0,
-        FOREIGN KEY (hive_id) REFERENCES hives (hive_id)
-    );
-    """)
-
-    # Table 4: link-layer statistics derived from the Frame v2 sequence counter
-    cursor.execute("""
-    CREATE TABLE IF NOT EXISTS link_stats (
-        hive_id INTEGER PRIMARY KEY,
-        last_seq INTEGER NOT NULL,
-        last_rx_epoch INTEGER NOT NULL,
-        frames_accepted INTEGER NOT NULL DEFAULT 0,
-        frames_duplicate INTEGER NOT NULL DEFAULT 0,
-        frames_missed_est INTEGER NOT NULL DEFAULT 0,
-        seq_resets INTEGER NOT NULL DEFAULT 0
-    );
-    """)
-
-    cursor.execute("CREATE INDEX IF NOT EXISTS idx_telemetry_hive_time ON telemetry (hive_id, epoch_sec DESC);")
-    cursor.execute("CREATE INDEX IF NOT EXISTS idx_alerts_hive_time ON alerts (hive_id, epoch_sec DESC);")
-    cursor.execute("CREATE INDEX IF NOT EXISTS idx_alerts_unresolved ON alerts (resolved, epoch_sec DESC);")
-
-    # Register any historical orphans from older LIVE versions with unknown metadata.
-    cursor.execute("""
-        INSERT OR IGNORE INTO hives
-        (hive_id, name, location, queen_age_months, installation_date, tare_weight_kg,
-         status, last_seen_epoch, last_health_score)
-        SELECT hive_id, printf('Hive-%03d', hive_id), 'Unassigned', NULL, 'Unknown',
-               NULL, 'UNKNOWN', 0, NULL
-        FROM (SELECT hive_id FROM telemetry UNION SELECT hive_id FROM alerts)
-        WHERE hive_id NOT IN (SELECT hive_id FROM hives)
-    """)
-    cursor.execute("SELECT COUNT(*) as count FROM hives;")
-    hive_count = cursor.fetchone()["count"]
-    if hive_count == 0:
-        if BEEVIL_DEMO_MODE:
-            print("[DB] [DEMO MODE] Initializing 100 demo hive registry in local database...")
-            now_str = datetime.now(timezone.utc).isoformat()
-            now_epoch = int(time.time())
-            hive_rows = [
-                (
-                    i,
-                    f"Hive-{i:03d}",
-                    f"Sector {chr(65 + (i % 6))}-Row {(i // 6) + 1}",
-                    4 + (i % 12),
-                    now_str,
-                    21.0 + (i % 5) * 0.5,
-                    "HEALTHY",
-                    now_epoch,
-                    95.0 + (i % 5)
-                )
-                for i in range(1, 101)
-            ]
-            cursor.executemany("""
-            INSERT INTO hives (hive_id, name, location, queen_age_months, installation_date, tare_weight_kg, status, last_seen_epoch, last_health_score)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
-            """, hive_rows)
-            print("[DB] [DEMO MODE] 100 demo hives seeded successfully.")
-        else:
-            print("[DB] [LIVE MODE] Empty database initialized with clean schema (0 hives). Register field nodes via API.")
-
-    conn.commit()
-    conn.close()
-    mode_str = "DEMO MODE (100 Synthetic Hives)" if BEEVIL_DEMO_MODE else "LIVE MODE (Clean Production)"
-    print(f"[DB] Local SQLite Database Initialized (WAL Mode, {mode_str}).")
-
-# -----------------------------------------------------------------------------
-# AI MODEL RUNTIME & INFERENCE ENGINE
-# -----------------------------------------------------------------------------
-from contextlib import asynccontextmanager, closing
-
-# -----------------------------------------------------------------------------
-# AI MODEL RUNTIME & INFERENCE ENGINE
-# -----------------------------------------------------------------------------
-class EdgeDiagnosticEngine:
-    """
-    Edge Multi-Modal Sensor Fusion & Diagnostic Engine for Raspberry Pi 3B+.
-    Evaluates acoustic spectral sub-bands and multi-sensor telemetry using
-    dynamic decision scoring and empirical threshold models.
-    """
-    def __init__(self):
-        self.model = None
-        self._load_torchscript_model()
-
-    def _load_torchscript_model(self):
-        if TORCH_AVAILABLE and MODEL_PATH.exists():
-            try:
-                self.model = torch.jit.load(str(MODEL_PATH), map_location=torch.device('cpu'))
-                self.model.eval()
-                print(f"[EDGE] Loaded TorchScript Model from: {MODEL_PATH.name}")
-            except Exception as e:
-                print(f"[EDGE] Notice: TorchScript model not loaded ({e}). Using deterministic rule engine.")
-                self.model = None
-        else:
-            self.model = None
-
-    def predict(self, sensor_16: List[float], fft_8: List[float], tilt_deg: float = 0.0, flags: int = 0,
-                audio_present: bool = True) -> Dict[str, Any]:
-        """
-        Runs multi-modal fusion inference on Raspberry Pi 3B+ CPU.
-        Returns diagnostic classification and dynamic decision score.
-        """
-        start_t = time.perf_counter()
-
-        # Priority 1: Theft / Knockdown override
-        if (flags & 0x10) or (tilt_deg is not None and tilt_deg > 15.0):
-            elapsed_ms = (time.perf_counter() - start_t) * 1000.0
-            safe_tilt = tilt_deg if tilt_deg is not None else 0.0
-            tilt_score = round(min(0.999, 0.85 + (safe_tilt / 90.0) * 0.14), 3)
-            return {
-                "diagnosis": "TAMPER_THEFT",
-                "basis": "tilt",
-                "class_id": 7,
-                "confidence": tilt_score,
-                "decision_score": tilt_score,
-                "probabilities": {c: (tilt_score if c == "TAMPER_THEFT" else round((1.0 - tilt_score) / (len(DIAGNOSTIC_CLASSES) - 1), 4)) for c in DIAGNOSTIC_CLASSES},
-                "inference_ms": round(elapsed_ms, 2)
-            }
-
-        # Priority 2: On-node CUSUM Queenless drift collapse alert
-        if flags & 0x80:
-            elapsed_ms = (time.perf_counter() - start_t) * 1000.0
-            cusum_score = 0.95
-            diagnosis_label = "QUEENLESS_DISTRESS"  # Must match DIAGNOSTIC_CLASSES, not an ad-hoc string
-            class_id = DIAGNOSTIC_CLASSES.index(diagnosis_label)
-            return {
-                "diagnosis": diagnosis_label,
-                "basis": "node_flag",
-                "class_id": class_id,
-                "confidence": cusum_score,
-                "decision_score": cusum_score,
-                "probabilities": {c: (cusum_score if c == diagnosis_label else round((1.0 - cusum_score) / (len(DIAGNOSTIC_CLASSES) - 1), 4)) for c in DIAGNOSTIC_CLASSES},
-                "inference_ms": round(elapsed_ms, 2)
-            }
-
-        # Priority 3: Pre-swarm acoustic flag
-        if flags & 0x40:
-            elapsed_ms = (time.perf_counter() - start_t) * 1000.0
-            swarm_score = 0.92
-            diagnosis_label = "PRE_SWARM_WARNING"  # Must match DIAGNOSTIC_CLASSES, not an ad-hoc string
-            class_id = DIAGNOSTIC_CLASSES.index(diagnosis_label)
-            return {
-                "diagnosis": diagnosis_label,
-                "basis": "node_flag",
-                "class_id": class_id,
-                "confidence": swarm_score,
-                "decision_score": swarm_score,
-                "probabilities": {c: (swarm_score if c == diagnosis_label else round((1.0 - swarm_score) / (len(DIAGNOSTIC_CLASSES) - 1), 4)) for c in DIAGNOSTIC_CLASSES},
-                "inference_ms": round(elapsed_ms, 2)
-            }
-
-        if self.model is not None and TORCH_AVAILABLE and audio_present:
-            try:
-                with torch.no_grad():
-                    # Construct 2D spectrogram representation from 8 FFT bands: (1, 1, 129, 256)
-                    spec_1d = np.interp(np.linspace(0, 7, 129), np.arange(8), fft_8).astype(np.float32)
-                    spec_2d = np.tile(spec_1d[:, np.newaxis], (1, 256))
-                    audio_tensor = torch.from_numpy(spec_2d).unsqueeze(0).unsqueeze(0)
-
-                    s_arr = np.array(sensor_16[:16], dtype=np.float32)
-                    if len(s_arr) < 16:
-                        s_arr = np.pad(s_arr, (0, 16 - len(s_arr)))
-                    sensor_tensor = torch.from_numpy(s_arr).unsqueeze(0)
-
-                    out_logits = self.model(audio_tensor, sensor_tensor)
-                    probs = torch.softmax(out_logits, dim=-1).squeeze(0).numpy()
-                    pred_class = int(np.argmax(probs))
-                    confidence = float(probs[pred_class])
-                    elapsed_ms = (time.perf_counter() - start_t) * 1000.0
-                    return {
-                        "diagnosis": DIAGNOSTIC_CLASSES[pred_class],
-                        "basis": "model",
-                        "class_id": pred_class,
-                        "confidence": round(confidence, 4),
-                        "decision_score": round(confidence, 4),
-                        "probabilities": {DIAGNOSTIC_CLASSES[i]: round(float(probs[i]), 4) for i in range(len(DIAGNOSTIC_CLASSES))},
-                        "inference_ms": round(elapsed_ms, 2)
-                    }
-            except Exception:
-                pass
-
-        # Dynamic Mathematical Decision Score Logic (No Fabricated Constants)
-        fft_swarm = float(fft_8[4]) if len(fft_8) > 4 else 0.1
-        fft_queen = float(fft_8[2]) if len(fft_8) > 2 else 0.7
-        brood_core = float(sensor_16[0]) if len(sensor_16) > 0 else 34.8
-        co2_val = float(sensor_16[7]) if len(sensor_16) > 7 else 1200.0
-
-        # A node without a microphone reports all eight bands as zero. That is "no data", not a
-        # silent hive: a zero queen band must not be read as queenlessness.
-        swarm_band_high = audio_present and fft_swarm > 0.65
-        queen_band_low = audio_present and fft_queen < 0.18
-
-        basis = "none"
-        if brood_core < 31.5:
-            basis = "temperature"
-            pred_class = 6 # THERMAL_STRESS
-            deficit = 31.5 - brood_core
-            decision_score = round(min(0.98, 0.70 + (deficit / 10.0) * 0.25), 3)
-        elif swarm_band_high or co2_val > 2800:
-            pred_class = 3 # PRE_SWARM_WARNING
-            basis = "co2" if co2_val > 2800 else "acoustic"
-            swarm_excess = max(0.0, fft_swarm - 0.65) / 0.35 if audio_present else 0.0
-            co2_excess = max(0.0, co2_val - 2800.0) / 4000.0
-            decision_score = round(min(0.98, 0.70 + max(swarm_excess, co2_excess) * 0.25), 3)
-        elif queen_band_low:
-            pred_class = 2 # QUEENLESS_DISTRESS
-            basis = "acoustic"
-            queen_deficit = (0.18 - fft_queen) / 0.18
-            decision_score = round(min(0.98, 0.70 + queen_deficit * 0.25), 3)
-        else:
-            # QUEEN_PRESENT needs acoustic evidence. Without audio the most that can be said
-            # is that no anomaly was seen in the sensors that are present.
-            pred_class = 1 if audio_present else 0
-            temp_dev = abs(brood_core - 34.8) / 2.0
-            decision_score = round(max(0.75, min(0.98, 0.95 - temp_dev * 0.15)), 3)
-            if not audio_present:
-                decision_score = min(decision_score, 0.6)
-
-        elapsed_ms = (time.perf_counter() - start_t) * 1000.0
-        remaining_prob = round((1.0 - decision_score) / (len(DIAGNOSTIC_CLASSES) - 1), 4)
-        probs_dict = {c: remaining_prob for c in DIAGNOSTIC_CLASSES}
-        probs_dict[DIAGNOSTIC_CLASSES[pred_class]] = decision_score
-
-        return {
-            "diagnosis": DIAGNOSTIC_CLASSES[pred_class],
-            "class_id": pred_class,
-            "confidence": decision_score,
-            "decision_score": decision_score,
-            "probabilities": probs_dict,
-            "inference_ms": round(elapsed_ms, 2),
-            "audio_present": audio_present,
-            "basis": basis
-        }
-
-# Backwards compatibility alias
-EdgeInferenceEngine = EdgeDiagnosticEngine
-ai_engine = EdgeDiagnosticEngine()
-
-# -----------------------------------------------------------------------------
-# FASTAPI APPLICATION & WEBSOCKET BROADCASTER
-# -----------------------------------------------------------------------------
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    init_database()
-    yield
-
-app = FastAPI(
-    title="Beevil Knievel - Edge Gateway Telemetry Server",
-    description="Edge-Native Smart Apiculture Monitoring & Diagnostic API",
-    version="2.0.0",
-    lifespan=lifespan
-)
-
-is_wildcard_cors = "*" in CORS_ORIGINS
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"] if is_wildcard_cors else CORS_ORIGINS,
-    allow_credentials=False if is_wildcard_cors else True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-class ConnectionManager:
-    def __init__(self):
-        self.active_connections: List[WebSocket] = []
-
-    async def connect(self, websocket: WebSocket):
-        await websocket.accept()
-        self.active_connections.append(websocket)
-
-    def disconnect(self, websocket: WebSocket):
-        if websocket in self.active_connections:
-            self.active_connections.remove(websocket)
-
-    async def broadcast(self, message: Dict[str, Any]):
-        msg_json = json.dumps(message)
-        for connection in list(self.active_connections):
-            try:
-                await connection.send_text(msg_json)
-            except Exception:
-                self.disconnect(connection)
-
-ws_manager = ConnectionManager()
-
-# -----------------------------------------------------------------------------
-# DATA MODELS
-# -----------------------------------------------------------------------------
 class TelemetryPayload(BaseModel):
-    hive_id: int = Field(..., ge=1, le=65535, description="Unique nonzero Hive ID")
-    brood_core_temp: Optional[float] = Field(..., description="TMP117 Central Queen Brood Temp (°C)")
-    frame_temps: List[Optional[float]] = Field(..., min_length=5, max_length=5, description="5x DS18B20 Frame Thermal Grid (°C)")
-    humidity: Optional[float] = Field(..., ge=0, le=100, description="BME688 Relative Humidity (%)")
-    voc_gas_res: Optional[float] = Field(..., description="BME688 VOC Gas Resistance (kOhms)")
-    co2_ppm: Optional[float] = Field(..., ge=400, le=10000, description="SCD41 NDIR CO2 Concentration (ppm)")
-    weight_kg: Optional[float] = Field(..., ge=0, le=200, description="Phaeton 200kg Scale Total Weight (kg)")
-    lux: Optional[float] = Field(..., ge=0, description="VEML7700 Solar Irradiance (Lux)")
-    tilt_deg: Optional[float] = Field(0.0, ge=0, le=90, description="LIS3DH Accelerometer Tilt Angle (degrees)")
-    flags: int = Field(0, ge=0, le=255, description="Discrete alert and status bitmask flags")
-    seq: Optional[int] = Field(None, ge=0, le=65535, description="Frame v2 rolling sequence counter (None for v1 frames)")
-    version: int = Field(2, ge=1, le=2, description="Protocol version (1 or 2)")
-    fft_bands: List[float] = Field(..., min_length=8, max_length=8, description="INMP441 8-Band Audio FFT Energy")
+    hive_id: int = Field(..., ge=1, le=65535)
+    brood_core_temp: Optional[Celsius] = Field(..., description="TMP117, °C")
+    frame_temps: List[Optional[Celsius]] = Field(..., min_length=5, max_length=5, description="Up to five DS18B20 probes, °C")
+    humidity: Optional[float] = Field(..., ge=0, le=100, description="SHTC3, % relative humidity")
+    voc_gas_res: Optional[float] = Field(..., description="kOhm, no driver in the node yet")
+    co2_ppm: Optional[float] = Field(..., ge=400, le=10000, description="ppm, no driver in the node yet")
+    weight_kg: Optional[float] = Field(..., ge=0, le=200, description="kg, no driver in the node yet")
+    lux: Optional[float] = Field(..., ge=0, description="lux, no driver in the node yet")
+    tilt_deg: Optional[float] = Field(None, ge=0, le=90, description="degrees, no driver in the node yet")
+    flags: int = Field(0, ge=0, le=255, description="Flags set by the node, see spec/beevil_spec.yaml")
+    seq: Optional[int] = Field(None, ge=0, le=65535, description="Sequence counter, none for v1 frames")
+    version: int = Field(2, ge=1, le=2)
+    fft_bands: List[Band] = Field(..., min_length=8, max_length=8, description="Share of sound energy in eight bands")
     rssi_dbm: Optional[int] = Field(None, ge=-256, le=0)
+    auth_counter: Optional[int] = Field(None, ge=1, lt=2**63, description="Counter of a signed frame whose tag the receiver has checked")
     timestamp: Optional[str] = None
 
-# -----------------------------------------------------------------------------
-# REST API ENDPOINTS
-# -----------------------------------------------------------------------------
-@app.get("/")
-def root():
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT COUNT(*) as count FROM hives;")
-    reg_count = cursor.fetchone()["count"]
-    conn.close()
-    return {
-        "system": "Beevil Knievel Linux Edge Gateway Server",
-        "version": "2.0.0",
-        "status": "ONLINE",
-        "mode": "DEMO" if BEEVIL_DEMO_MODE else "LIVE",
-        "time_utc": datetime.now(timezone.utc).isoformat(),
-        "registered_hives": reg_count,
-        "engine": "Edge Multi-Modal Sensor Fusion & Expert Diagnostic Engine"
-    }
 
-@app.get("/api/v1/hives")
-def get_all_hives():
-    """Returns overview card list of all 100 hives with health score & status."""
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("""
-    SELECT 
-        hive_id, name, location, queen_age_months, status, 
-        last_seen_epoch, last_health_score, tare_weight_kg
-    FROM hives 
-    ORDER BY hive_id ASC;
-    """)
-    rows = [dict(row) for row in cursor.fetchall()]
-    conn.close()
-    return {"count": len(rows), "hives": rows}
+def store_reading(p: TelemetryPayload, now_epoch: int) -> Dict[str, Any]:
+    """Store one reading with its counters and alerts in one transaction."""
+    now_iso = p.timestamp or datetime.fromtimestamp(now_epoch, timezone.utc).isoformat()
+    probes = [t for t in p.frame_temps if t is not None]
+    nest = p.brood_core_temp if p.brood_core_temp is not None else max(probes, default=None)
+    new_alerts = []
+    with closing(get_db()) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        cur = conn.cursor()
+        if p.auth_counter is not None and not accept_counter(cur, p.hive_id, p.auth_counter):
+            return {"status": "DUPLICATE", "hive_id": p.hive_id, "seq": p.seq, "seq_state": "REPLAY"}
+        cur.execute("INSERT OR IGNORE INTO hives (hive_id, name, location, installation_date) VALUES (?, ?, 'Unassigned', ?)",
+                    (p.hive_id, f"Hive {p.hive_id}", now_iso[:10]))
+        link = track_sequence(cur, p.hive_id, p.seq if p.version == 2 else None, now_epoch)
+        if link["state"] in ("DUPLICATE", "STALE"):
+            return {"status": "DUPLICATE", "hive_id": p.hive_id, "seq": p.seq, "seq_state": link["state"]}
 
-@app.get("/api/v1/hives/{hive_id}")
-def get_hive_detail(hive_id: int):
-    """Returns one hive with its recent telemetry and alerts."""
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT * FROM hives WHERE hive_id = ?;", (hive_id,))
-    hive = cursor.fetchone()
-    if not hive:
-        conn.close()
-        raise HTTPException(status_code=404, detail=f"Hive #{hive_id} not found.")
+        row = dict(hive_id=p.hive_id, timestamp=now_iso, epoch_sec=now_epoch, nest_temp=nest, brood_core_temp=p.brood_core_temp,
+                   humidity=p.humidity, voc_gas_res=p.voc_gas_res, co2_ppm=p.co2_ppm, weight_kg=p.weight_kg, lux=p.lux,
+                   tilt_deg=p.tilt_deg, flags=p.flags, rssi_dbm=p.rssi_dbm,
+                   **{f"frame_t{i + 1}": t for i, t in enumerate(p.frame_temps)},
+                   **{f"fft_b{i + 1}": b for i, b in enumerate(p.fft_bands)})
+        cur.execute(f"INSERT INTO telemetry ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
+        cur.execute("UPDATE hives SET last_seen_epoch = ? WHERE hive_id = ?", (now_epoch, p.hive_id))
 
-    cursor.execute("""
-    SELECT * FROM telemetry 
-    WHERE hive_id = ? 
-    ORDER BY epoch_sec DESC, id DESC
-    LIMIT 100;
-    """, (hive_id,))
-    history = [dict(r) for r in cursor.fetchall()]
-
-    cursor.execute("""
-    SELECT * FROM alerts 
-    WHERE hive_id = ? 
-    ORDER BY epoch_sec DESC, id DESC
-    LIMIT 20;
-    """, (hive_id,))
-    alerts = [dict(r) for r in cursor.fetchall()]
-
-    conn.close()
-
-    return {
-        "hive": dict(hive),
-        "recent_telemetry": history,
-        "recent_alerts": alerts
-    }
-
-@app.get("/api/v1/hives/{hive_id}/link")
-def get_link_stats(hive_id: int):
-    """Measured link quality for one hive, derived from the Frame v2 sequence counter."""
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT * FROM link_stats WHERE hive_id = ?;", (hive_id,))
-    row = cursor.fetchone()
-    conn.close()
-    if not row:
-        raise HTTPException(status_code=404, detail=f"No sequenced frames received from hive #{hive_id}.")
-    stats = dict(row)
-    expected = stats["frames_accepted"] + stats["frames_missed_est"]
-    stats["delivery_ratio_est"] = round(stats["frames_accepted"] / expected, 4) if expected else None
-    return stats
+        raised, cleared = check_reading(nest, p.tilt_deg, p.co2_ppm, p.flags)
+        # The battery flag flickers near its limit, so it clears only after a day without it.
+        if "LOW_BATTERY" not in raised and not cur.execute("SELECT 1 FROM telemetry WHERE hive_id = ? AND epoch_sec > ? AND flags & ? LIMIT 1",
+                                                           (p.hive_id, now_epoch - 86400, ALERT_FLAG_LOW_BATTERY_SOC)).fetchone():
+            cleared.add("LOW_BATTERY")
+        open_now = {r["alert_type"] for r in cur.execute("SELECT alert_type FROM alerts WHERE hive_id = ? AND resolved = 0", (p.hive_id,))}
+        for name in open_now & cleared:
+            cur.execute("UPDATE alerts SET resolved = 1, resolved_epoch = ? WHERE hive_id = ? AND alert_type = ? AND resolved = 0", (now_epoch, p.hive_id, name))
+        for name in sorted(raised - open_now):
+            severity, text = ALERTS[name]
+            text += " (demonstration)" if p.flags & STATUS_FLAG_DEMO else ""
+            cur.execute("INSERT INTO alerts (hive_id, timestamp, epoch_sec, alert_type, severity, message) VALUES (?, ?, ?, ?, ?, ?)",
+                        (p.hive_id, now_iso, now_epoch, name, severity, text))
+            new_alerts.append((p.hive_id, name, severity, text))
+    return {"status": "SUCCESS", "hive_id": p.hive_id, "nest_temp": nest, "alerts": sorted(raised | (open_now - cleared)),
+            "new_alerts": new_alerts, "seq_state": link["state"], "frames_missed": link["missed"]}
 
 
-@app.get("/api/v1/alerts")
-def get_all_alerts(unresolved_only: bool = True):
-    """Returns system-wide active alerts across all 100 hives."""
-    conn = get_db()
-    cursor = conn.cursor()
-    if unresolved_only:
-        cursor.execute("SELECT * FROM alerts WHERE resolved = 0 ORDER BY epoch_sec DESC, id DESC LIMIT 50;")
-    else:
-        cursor.execute("SELECT * FROM alerts ORDER BY epoch_sec DESC, id DESC LIMIT 50;")
-    rows = [dict(r) for r in cursor.fetchall()]
-    conn.close()
-    return {"count": len(rows), "alerts": rows}
+# --------------------------------------------------------------------------- access
+SESSION_COOKIE, SESSION_S = "beevil_session", 12 * 3600
+_sessions: Dict[str, float] = {}   # token: expiry. Lost at a restart, which only means logging in again.
+_failed_logins: List[float] = []
+
+
+def _logged_in(cookies) -> bool:
+    return _sessions.get(cookies.get(SESSION_COOKIE, ""), 0) > time.time()
+
+
+def may_view(cookies) -> bool:
+    return _logged_in(cookies) or (BEEVIL_DEMO_MODE and not BEEVIL_VIEW_PASSWORD)
+
+
+def require_viewer(request: Request):
+    if not BEEVIL_VIEW_PASSWORD and not BEEVIL_DEMO_MODE:
+        raise HTTPException(503, "Set BEEVIL_VIEW_PASSWORD to see readings in live mode.")
+    if not may_view(request.cookies):
+        raise HTTPException(401, "Log in first.")
+
 
 def require_sender_key(x_api_key: str = Header(default="")):
     """Only senders that hold the gateway key may post readings."""
     if not BEEVIL_API_KEY:
         if BEEVIL_DEMO_MODE:
             return
-        raise HTTPException(status_code=503, detail="Set BEEVIL_API_KEY before accepting readings in live mode.")
+        raise HTTPException(503, "Set BEEVIL_API_KEY before accepting readings in live mode.")
     if not hmac.compare_digest(x_api_key.encode(), BEEVIL_API_KEY.encode()):
-        raise HTTPException(status_code=401, detail="Missing or wrong X-API-Key header.")
+        raise HTTPException(401, "Missing or wrong X-API-Key header.")
+
+
+# --------------------------------------------------------------------------- web
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_database()
+    yield
+
+
+app = FastAPI(title="Beevil Knievel gateway", version="3.0.0", lifespan=lifespan)
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
+_sockets: set = set()
+
+
+async def broadcast(message: Dict[str, Any]):
+    text = json.dumps(message)
+    for socket in list(_sockets):
+        try:
+            await asyncio.wait_for(socket.send_text(text), 5)
+        except Exception:
+            _sockets.discard(socket)
+
+
+@app.get("/", include_in_schema=False)
+def dashboard():
+    return FileResponse(STATIC / "index.html", headers={"Content-Security-Policy": "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'",
+                                                        "Cache-Control": "no-cache"})
+
+
+class Login(BaseModel):
+    password: str = Field(..., max_length=200)
+
+
+@app.post("/api/v1/login")
+def login(body: Login, request: Request, response: Response):
+    now = time.time()
+    _failed_logins[:] = [t for t in _failed_logins if t > now - 60]
+    if len(_failed_logins) >= 5:
+        raise HTTPException(429, "Too many wrong passwords. Wait a minute.")
+    if not BEEVIL_VIEW_PASSWORD or not hmac.compare_digest(body.password.encode(), BEEVIL_VIEW_PASSWORD.encode()):
+        _failed_logins.append(now)
+        raise HTTPException(401, "Wrong password.")
+    for token in [t for t, end in _sessions.items() if end < now]:
+        del _sessions[token]
+    token = secrets.token_urlsafe(32)
+    _sessions[token] = now + SESSION_S
+    response.set_cookie(SESSION_COOKIE, token, max_age=SESSION_S, httponly=True, samesite="strict", secure=request.url.scheme == "https")
+    return {"status": "OK"}
+
+
+@app.post("/api/v1/logout")
+def logout(request: Request, response: Response):
+    _sessions.pop(request.cookies.get(SESSION_COOKIE, ""), None)
+    response.delete_cookie(SESSION_COOKIE)
+    return {"status": "OK"}
+
+
+@app.get("/api/v1/status")
+def status(request: Request):
+    """Open to everyone: says only how the gateway is set up."""
+    return {"mode": "DEMO" if BEEVIL_DEMO_MODE else "LIVE", "password_set": bool(BEEVIL_VIEW_PASSWORD),
+            "logged_in": _logged_in(request.cookies), "may_view": may_view(request.cookies), "time": int(time.time())}
+
+
+def _hives(conn, hive_id: Optional[int] = None) -> List[Dict[str, Any]]:
+    now = int(time.time())
+    where, args = ("WHERE h.hive_id = ?", (hive_id,)) if hive_id else ("", ())
+    alerts: Dict[int, list] = {}
+    for a in conn.execute("SELECT hive_id, alert_type, severity, message, epoch_sec FROM alerts WHERE resolved = 0 ORDER BY epoch_sec DESC"):
+        alerts.setdefault(a["hive_id"], []).append({"type": a["alert_type"], "severity": a["severity"], "text": a["message"], "since": a["epoch_sec"]})
+    hives = []
+    for r in conn.execute(f"""
+            SELECT h.hive_id, h.name, h.last_seen_epoch, t.nest_temp, t.brood_core_temp, t.humidity, t.rssi_dbm, t.flags
+            FROM hives h LEFT JOIN telemetry t ON t.id =
+              (SELECT id FROM telemetry WHERE hive_id = h.hive_id ORDER BY epoch_sec DESC, id DESC LIMIT 1)
+            {where} ORDER BY h.hive_id""", args):
+        mine = alerts.get(r["hive_id"], [])
+        severities = {a["severity"] for a in mine}
+        silent = now - (r["last_seen_epoch"] or 0) > SILENT_AFTER_S
+        state = ("CRITICAL" if "CRITICAL" in severities else "WARNING" if severities else
+                 "SILENT" if silent else "NO_TEMPERATURE" if r["nest_temp"] is None else "OK")
+        hives.append({"hive_id": r["hive_id"], "name": r["name"], "status": state, "silent": silent,
+                      "last_seen_epoch": r["last_seen_epoch"] or None, "nest_temp": r["nest_temp"],
+                      "nest_sensor": None if r["nest_temp"] is None else "TMP117" if r["brood_core_temp"] is not None else "DS18B20",
+                      "humidity": r["humidity"], "rssi_dbm": r["rssi_dbm"],
+                      "demo": BEEVIL_DEMO_MODE or bool((r["flags"] or 0) & STATUS_FLAG_DEMO), "alerts": mine})
+    return hives
+
+
+@app.get("/api/v1/hives", dependencies=[Depends(require_viewer)])
+def get_hives():
+    """Every hive with its latest reading and open alerts."""
+    with closing(get_db()) as conn:
+        hives = _hives(conn)
+    return {"count": len(hives), "hives": hives}
+
+
+def _one_hive(conn, hive_id):
+    found = _hives(conn, hive_id)
+    if not found:
+        raise HTTPException(404, f"Hive {hive_id} not found.")
+    return found[0]
+
+
+@app.get("/api/v1/hives/{hive_id}", dependencies=[Depends(require_viewer)])
+def get_hive(hive_id: int):
+    """One hive with its last 100 readings and last 20 alerts."""
+    with closing(get_db()) as conn:
+        return {"hive": _one_hive(conn, hive_id),
+                "recent_telemetry": [dict(r) for r in conn.execute("SELECT * FROM telemetry WHERE hive_id = ? ORDER BY epoch_sec DESC, id DESC LIMIT 100", (hive_id,))],
+                "recent_alerts": [dict(r) for r in conn.execute("SELECT * FROM alerts WHERE hive_id = ? ORDER BY epoch_sec DESC, id DESC LIMIT 20", (hive_id,))]}
+
+
+@app.get("/api/v1/hives/{hive_id}/temperature", dependencies=[Depends(require_viewer)])
+def get_temperature(hive_id: int, hours: float = Query(24, gt=0, le=24 * 31)):
+    """Nest temperature for a chart, averaged so that there are at most about 400 points."""
+    end = int(time.time())
+    step = max(1, int(hours * 3600 / 400))
+    with closing(get_db()) as conn:
+        _one_hive(conn, hive_id)
+        rows = conn.execute("""SELECT CAST(AVG(epoch_sec) AS INTEGER), AVG(nest_temp) FROM telemetry
+                               WHERE hive_id = ? AND epoch_sec >= ? AND nest_temp IS NOT NULL GROUP BY epoch_sec / ? ORDER BY 1""",
+                            (hive_id, end - int(hours * 3600), step)).fetchall()
+    return {"start": end - int(hours * 3600), "end": end, "points": [[r[0], round(r[1], 2)] for r in rows]}
+
+
+@app.get("/api/v1/hives/{hive_id}/link", dependencies=[Depends(require_viewer)])
+def get_link(hive_id: int):
+    """How many frames arrived, from the sequence counter."""
+    with closing(get_db()) as conn:
+        row = conn.execute("SELECT * FROM link_stats WHERE hive_id = ?", (hive_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, f"No numbered frames received from hive {hive_id}.")
+    stats = dict(row)
+    stats["delivery_ratio_est"] = round(stats["frames_accepted"] / (stats["frames_accepted"] + stats["frames_missed_est"]), 4)
+    return stats
+
+
+@app.get("/api/v1/alerts", dependencies=[Depends(require_viewer)])
+def get_alerts(unresolved_only: bool = True):
+    with closing(get_db()) as conn:
+        rows = [dict(r) for r in conn.execute(f"SELECT * FROM alerts {'WHERE resolved = 0' if unresolved_only else ''} ORDER BY epoch_sec DESC, id DESC LIMIT 50")]
+    return {"count": len(rows), "alerts": rows}
 
 
 @app.post("/api/v1/telemetry", dependencies=[Depends(require_sender_key)])
-async def ingest_telemetry(payload: TelemetryPayload, background_tasks: BackgroundTasks):
-    """
-    Ingests a LoRa packet, evaluates available sensor data, logs to DB,
-    and broadcasts live WebSocket updates to all connected phones/dashboards.
-    """
-    now_utc = datetime.now(timezone.utc)
-    now_iso = payload.timestamp or now_utc.isoformat()
-    now_epoch = int(now_utc.timestamp())
+def ingest_telemetry(payload: TelemetryPayload, background_tasks: BackgroundTasks):
+    result = store_reading(payload, int(time.time()))
+    new_alerts = result.pop("new_alerts", [])
+    if not BEEVIL_DEMO_MODE:  # simulated alerts never reach a phone
+        # Messages go out after the transaction, so a slow network never holds up a reading.
+        for alert in new_alerts:
+            background_tasks.add_task(send_telegram_alert, *alert)
+    if result["status"] == "SUCCESS":
+        background_tasks.add_task(broadcast, {"event": "TELEMETRY_UPDATE", "hive_id": payload.hive_id, "alerts": result["alerts"]})
+    return result
 
-    # All-zero bands mean the node has no microphone (or it failed), not a silent hive.
-    audio_present = any(float(b) > 0.0 for b in payload.fft_bands)
-
-    # Build 16-parameter sensor vector
-    t_frames = [t for t in payload.frame_temps]
-    valid_frames = [t for t in t_frames if t is not None]
-    all_temps = ([payload.brood_core_temp] if payload.brood_core_temp is not None else []) + valid_frames
-    if all_temps:
-        t_max = max(all_temps)
-        t_min = min(all_temps)
-        delta_t = t_max - t_min
-    else:
-        t_max, t_min, delta_t = 34.0, 34.0, 0.0
-
-    core_t_val = payload.brood_core_temp if payload.brood_core_temp is not None else 34.5
-    f_vals = [t if t is not None else 34.0 for t in t_frames]
-    while len(f_vals) < 5:
-        f_vals.append(34.0)
-
-    sensor_16 = [
-        core_t_val,
-        f_vals[0], f_vals[1], f_vals[2], f_vals[3], f_vals[4],
-        payload.humidity if payload.humidity is not None else 50.0,
-        payload.co2_ppm if payload.co2_ppm is not None else 800.0,
-        payload.voc_gas_res if payload.voc_gas_res is not None else 100.0,
-        payload.weight_kg if payload.weight_kg is not None else 25.0,
-        0.05, # dW/dt daily rate
-        payload.lux if payload.lux is not None else 1000.0,
-        payload.tilt_deg if payload.tilt_deg is not None else 0.0,
-        delta_t,
-        t_max,
-        t_min
-    ]
-
-    # Evaluate the configured diagnostic engine
-    ai_result = ai_engine.predict(sensor_16, payload.fft_bands, payload.tilt_deg, payload.flags,
-                                  audio_present=audio_present)
-    diagnosis = ai_result["diagnosis"]
-    confidence = ai_result["confidence"]
-
-    # --- ENVIRONMENTAL NOISE REJECTION HEAD (AudioSet & OSBH) ---
-    from gateway.noise_filter import noise_filter
-    noise_eval = (noise_filter.evaluate_acoustic_signal(payload.fft_bands) if audio_present
-                  else {"is_environmental_noise": False})
-    
-    # Machinery or rain may only silence an alarm that came from sound. Temperature, CO2,
-    # tilt and the node's own flags are independent evidence and always stand.
-    if noise_eval["is_environmental_noise"] and ai_result.get("basis") == "acoustic":
-        diagnosis = "HEALTHY_NORMAL"
-        confidence = min(confidence, 0.6)
-
-    unavailable = (not audio_present and payload.brood_core_temp is None
-                   and payload.co2_ppm is None and diagnosis == "HEALTHY_NORMAL")
-    if unavailable:
-        diagnosis, confidence = "INSUFFICIENT_DATA", 0.0
-
-    # Determine health score and status
-    is_healthy = diagnosis in ["HEALTHY_NORMAL", "QUEEN_PRESENT"]
-    health_score = 98.0 if is_healthy else round(max(15.0, (1.0 - confidence) * 100.0), 1)
-    status = "HEALTHY" if is_healthy else ("WARNING" if diagnosis in ["PRE_SWARM_WARNING", "QUEENLESS_DISTRESS"] else "CRITICAL")
-
-    if unavailable:
-        status, health_score = "UNKNOWN", None
-
-    # Format frames for DB
-    t_f_db = [t if t is not None else None for t in payload.frame_temps]
-    while len(t_f_db) < 5:
-        t_f_db.append(None)
-
-    # Commit the node registry, sequence counter, measurements and alerts together.
-    with closing(get_db()) as conn, conn:
-        conn.execute("BEGIN IMMEDIATE")
-        cursor = conn.cursor()
-        cursor.execute("""
-            INSERT OR IGNORE INTO hives
-              (hive_id, name, location, queen_age_months, installation_date, tare_weight_kg,
-               status, last_health_score)
-            VALUES (?, ?, 'Unassigned', NULL, 'Unknown', NULL, 'UNKNOWN', NULL)
-        """, (payload.hive_id, f"Hive-{payload.hive_id:03d}"))
-        seq_info = track_sequence(cursor, payload.hive_id, payload.seq if payload.version == 2 else None, now_epoch)
-        if seq_info["state"] in ("DUPLICATE", "STALE"):
-            return {
-                "status": "DUPLICATE",
-                "hive_id": payload.hive_id,
-                "seq": payload.seq,
-                "seq_state": seq_info["state"],
-                "diagnosis": None,
-                "confidence": None,
-            }
-        if seq_info["missed"]:
-            print(f"[LINK] Hive #{payload.hive_id:03d}: {seq_info['missed']} frame(s) missed before seq {payload.seq}.")
-
-        cursor.execute("""
-        INSERT INTO telemetry (
-            hive_id, timestamp, epoch_sec, brood_core_temp, frame_t1, frame_t2, frame_t3, frame_t4, frame_t5,
-            humidity, voc_gas_res, co2_ppm, weight_kg, lux, tilt_deg,
-            fft_b1, fft_b2, fft_b3, fft_b4, fft_b5, fft_b6, fft_b7, fft_b8,
-            ai_diagnosis, ai_confidence
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
-        """, (
-            payload.hive_id, now_iso, now_epoch, payload.brood_core_temp,
-            t_f_db[0], t_f_db[1], t_f_db[2], t_f_db[3], t_f_db[4],
-            payload.humidity, payload.voc_gas_res, payload.co2_ppm,
-            payload.weight_kg, payload.lux, payload.tilt_deg,
-            payload.fft_bands[0], payload.fft_bands[1], payload.fft_bands[2], payload.fft_bands[3],
-            payload.fft_bands[4], payload.fft_bands[5], payload.fft_bands[6], payload.fft_bands[7],
-            diagnosis, confidence
-        ))
-
-        if payload.rssi_dbm is not None:
-            cursor.execute("UPDATE telemetry SET rssi_dbm=? WHERE id=?", (payload.rssi_dbm, cursor.lastrowid))
-
-        # Update Hive status card
-        cursor.execute("""
-        UPDATE hives
-        SET status = ?, last_seen_epoch = ?, last_health_score = ?
-        WHERE hive_id = ?;
-        """, (status, now_epoch, health_score, payload.hive_id))
-
-        # Generate Alert if anomaly detected
-        alert_created = False
-        if not is_healthy and not unavailable:
-            alert_msg = f"AI Diagnostic Alert: {diagnosis} detected with {confidence*100:.1f}% confidence on Hive #{payload.hive_id:03d}."
-            cursor.execute("""
-            INSERT INTO alerts (hive_id, timestamp, epoch_sec, alert_type, severity, message, confidence, resolved)
-            VALUES (?, ?, ?, ?, ?, ?, ?, 0);
-            """, (payload.hive_id, now_iso, now_epoch, diagnosis, status, alert_msg, confidence))
-            alert_created = True
-
-        # A low battery is a fault of its own, whatever the colony is doing. One open alert is enough.
-        if payload.flags & 0x20 and not cursor.execute(
-                "SELECT 1 FROM alerts WHERE hive_id=? AND alert_type='LOW_BATTERY' AND resolved=0", (payload.hive_id,)).fetchone():
-            cursor.execute("""
-            INSERT INTO alerts (hive_id, timestamp, epoch_sec, alert_type, severity, message, confidence, resolved)
-            VALUES (?, ?, ?, 'LOW_BATTERY', 'WARNING', ?, 1.0, 0);
-            """, (payload.hive_id, now_iso, now_epoch, f"Hive #{payload.hive_id:03d} reports a low battery."))
-
-    # Dispatch the notification only after the transaction has committed, and in
-    # the background, so a slow or unreachable network never blocks ingestion.
-    # If beevil-telegram.service also runs on this host, disable one of the two
-    # paths, otherwise each alert row is announced twice.
-    if alert_created:
-        from gateway.telegram_notifier import send_telegram_alert
-        background_tasks.add_task(send_telegram_alert, payload.hive_id, diagnosis, status,
-                                  alert_msg, confidence)
-
-    # Broadcast Live Telemetry over WebSockets
-    event_payload = {
-        "event": "TELEMETRY_UPDATE",
-        "hive_id": payload.hive_id,
-        "timestamp": now_iso,
-        "brood_temp": payload.brood_core_temp,
-        "weight_kg": payload.weight_kg,
-        "co2_ppm": payload.co2_ppm,
-        "diagnosis": diagnosis,
-        "confidence": confidence,
-        "health_score": health_score,
-        "status": status,
-        "alert_created": alert_created,
-        "audio_present": audio_present,
-        "seq_state": seq_info["state"],
-        "inference_ms": ai_result["inference_ms"]
-    }
-    background_tasks.add_task(ws_manager.broadcast, event_payload)
-
-    return {
-        "status": "SUCCESS",
-        "hive_id": payload.hive_id,
-        "diagnosis": diagnosis,
-        "confidence": confidence,
-        "decision_score": confidence,
-        "inference_ms": ai_result["inference_ms"],
-        "audio_present": audio_present,
-        "seq_state": seq_info["state"],
-        "frames_missed": seq_info["missed"]
-    }
 
 @app.websocket("/api/v1/ws/live")
-async def websocket_endpoint(websocket: WebSocket):
-    await ws_manager.connect(websocket)
+async def live(socket: WebSocket):
+    """Tells the dashboard that a hive has a new reading. The page then asks for it."""
+    if not may_view(socket.cookies):
+        await socket.close(code=1008)
+        return
+    await socket.accept()
+    _sockets.add(socket)
     try:
         while True:
-            data = await websocket.receive_text()
+            await socket.receive_text()
     except WebSocketDisconnect:
-        ws_manager.disconnect(websocket)
+        pass
+    finally:
+        _sockets.discard(socket)
+
 
 if __name__ == "__main__":
-    mode_label = "DEMO MODE" if BEEVIL_DEMO_MODE else "LIVE PRODUCTION MODE"
-    print(f"[SERVER] Starting Beevil Knievel Linux Edge Gateway Server on {BEEVIL_API_HOST}:{BEEVIL_API_PORT} ({mode_label})...")
+    missing = [] if BEEVIL_DEMO_MODE else [n for n, v in (("BEEVIL_API_KEY", BEEVIL_API_KEY), ("BEEVIL_VIEW_PASSWORD", BEEVIL_VIEW_PASSWORD)) if not v]
+    if missing:
+        raise SystemExit(f"Set {' and '.join(missing)} first, or try simulated data with: python -m gateway.demo")
     uvicorn.run(app, host=BEEVIL_API_HOST, port=BEEVIL_API_PORT)

@@ -20,9 +20,9 @@ for r in range(ROUNDS):
             raise RuntimeError(f"Unexpected gateway reply: {resp.status} {data}")
         lat.append((time.perf_counter() - t0) * 1000)
         if h in (12, 45, 88):
-            diag_special.setdefault(h, set()).add(data.get("diagnosis"))
+            diag_special.setdefault(h, set()).update(data["alerts"])
         elif r == 0:
-            diag_special.setdefault("others", set()).add(data.get("diagnosis"))
+            diag_special.setdefault("others", set()).update(data["alerts"])
 total = time.perf_counter() - t_all
 lat.sort()
 res = {
@@ -32,7 +32,7 @@ res = {
     "lat_p50_ms": round(lat[len(lat)//2], 2),
     "lat_p95_ms": round(lat[int(0.95*len(lat))], 2),
     "lat_p99_ms": round(lat[int(0.99*len(lat))], 2),
-    "diagnoses": {str(k): sorted(v) for k, v in diag_special.items()},
+    "alerts": {str(k): sorted(v) for k, v in diag_special.items()},
 }
 print(json.dumps(res, indent=1))
 json.dump(res, open(sys.argv[3], "w"), indent=1)

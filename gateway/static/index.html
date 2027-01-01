@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hives</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<header>
+  <h1><a href="#">Hives</a></h1>
+  <p id="connection" role="status"></p>
+  <button id="logout" type="button" hidden>Log out</button>
+</header>
+<p id="demo" class="notice" hidden>Simulated data. These hives do not exist.</p>
+
+<main>
+  <form id="login" hidden>
+    <label for="password">Password</label>
+    <input id="password" type="password" autocomplete="current-password" required>
+    <button>Log in</button>
+    <p id="login-error" role="alert"></p>
+  </form>
+
+  <section id="list" hidden>
+    <p id="empty" hidden>No readings yet. Hives appear here after their first reading.</p>
+    <table id="hives">
+      <thead><tr><th scope="col">Hive</th><th scope="col">State</th><th scope="col" class="num">Nest</th><th scope="col" class="num">Humidity</th><th scope="col">Last reading</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <section id="hive" hidden>
+    <p><a href="#">All hives</a></p>
+    <h2 id="name"></h2>
+    <p id="node-demo" class="notice" hidden>Demonstration node. Its alarm runs 60 times faster than in a hive.</p>
+    <ul id="alerts"></ul>
+    <dl id="now"></dl>
+    <div class="row">
+      <h3 id="chart-title">Nest temperature</h3>
+      <label>Period
+        <select id="hours">
+          <option value="0.25">15 minutes</option>
+          <option value="24" selected>24 hours</option>
+          <option value="168">7 days</option>
+        </select>
+      </label>
+    </div>
+    <div id="chart"></div>
+    <p id="readout" role="status"></p>
+    <h3>Latest readings</h3>
+    <table id="readings">
+      <thead><tr><th scope="col">Time</th><th scope="col" class="num">Nest</th><th scope="col" class="num">Humidity</th><th scope="col">Frame probes</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <h3>Earlier alerts</h3>
+    <ul id="history"></ul>
+  </section>
+</main>
+</body>
+</html>
