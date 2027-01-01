@@ -119,7 +119,7 @@ def thermal():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--audio-dir", type=Path)
-    parser.add_argument("--out", type=Path, default=ROOT/"paper/results/host_parity.json")
+    parser.add_argument("--out", type=Path, default=ROOT/"simulation/bench/results/host_parity.json")
     args = parser.parse_args()
     checks = {name: compare(x) for name,x in vectors()}
     audio = {}

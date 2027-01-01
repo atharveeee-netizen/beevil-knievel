@@ -2,7 +2,7 @@
 
 `hart_phase2_report.tex` and its PDF are the IEEE HART HardwAIre Challenge Phase 2 report as it was submitted. They are kept unchanged for the record.
 
-**Do not cite their numbers.** Several were withdrawn by the October 2026 audit (`paper_q1/AUDIT_RESPONSE.md`) or were never measured:
+**Do not cite their numbers.** Several were withdrawn by the October 2026 audit or were never measured:
 
 | Claim in the report | Label there | Current status |
 |---|---|---|

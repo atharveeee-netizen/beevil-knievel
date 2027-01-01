@@ -26,7 +26,7 @@ On hives the models had never seen (293 inspections, 53 hives, public MSPB datas
 - **The result is weaker elsewhere.** Trained on these hives and tested on seven hives in Montréal a
   year later (public UrBAN dataset), temperature and humidity scored 0.66 and the date alone 0.51.
 
-The paper is in [`paper_q1/manuscript_leakage`](paper_q1/manuscript_leakage/main.pdf). It is a draft.
+The numbers are in [`paper_q1/results`](paper_q1/RESULT_PROVENANCE.md). A paper is being written.
 
 ## What works and what does not
 
@@ -99,8 +99,7 @@ One temperature threshold does as well as every model that uses only sound.
 
 | Folder | Contents |
 |---|---|
-| `paper_q1/` | Study code, results, frozen folds, bench protocols, two drafts |
-| `paper/` | Conference paper on the node and gateway design |
+| `paper_q1/` | Study code, results, frozen folds and bench protocols |
 | `gateway/`, `firmware/`, `spec/`, `hardware/` | The system |
 | `site/` | The public web page |
 | `simulation/bench/` | Simulations with scripts and results |

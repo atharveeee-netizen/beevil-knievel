@@ -1,11 +1,9 @@
 # ==============================================================================
 # BEEVIL KNIEVEL CANONICAL SPECIFICATION (SINGLE SOURCE OF TRUTH)
 # ==============================================================================
-# Standard: Elsevier COMPAG / IEEE Journal Submission Standard
 # Auto-generates:
 #   - firmware/config/beevil_spec_gen.h
 #   - gateway/beevil_spec.py
-#   - paper_q1/manuscript/spec.tex
 # Run code generator via: python -m paper_q1.run spec
 # ==============================================================================
 

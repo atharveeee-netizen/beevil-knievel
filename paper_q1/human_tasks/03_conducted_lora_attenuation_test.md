@@ -62,4 +62,4 @@ Run parsing script:
 ```bash
 python -m paper_q1.bench_tools.parse_lora_per --input paper_q1/bench_raw/radio.csv
 ```
-This writes `paper_q1/results/measured_lora_per.json` with empirical sensitivity curves, which are combined with the analytical link-budget model in Section 9.4 of the manuscript.
+This writes `paper_q1/results/measured_lora_per.json` with empirical sensitivity curves, which are combined with the analytical link-budget model.

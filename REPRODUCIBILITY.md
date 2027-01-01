@@ -25,9 +25,8 @@ the repository, and four use a process signal that Windows does not have.
 | `python -m paper_q1.data_tools.download_mspb` | 415 MB from Zenodo, checked by hash | depends on the connection |
 | `python -m paper_q1.run features` | feature table, one row per inspection | 1 minute |
 | `python -m paper_q1.run splits` | checks the frozen folds, writes nothing | seconds |
-| `python -m paper_q1.run study` | every number in the sensors paper | 30 to 60 minutes |
-| `python -m paper_q1.run train`, `quantize`, `stats`, `figures`, `numbers` | benchmark, exported model, figures | 2 minutes |
-| `python -m paper_q1.run paper` | both PDFs, needs LaTeX | 1 minute |
+| `python -m paper_q1.run study` | the main study, `sensor_study.json` | 30 to 60 minutes |
+| `python -m paper_q1.run train`, `quantize`, `stats` | benchmark and exported model | 2 minutes |
 | `python -m paper_q1.run all` | all of the above | about 1 hour |
 
 The feature table is in the repository, so `train` and later steps work without the download.
@@ -48,7 +47,7 @@ python -m simulation.bench.lora_reception
 python -m simulation.bench.battery_life
 python -m simulation.bench.temperature_calibration
 python -m simulation.bench.mcu_cycles                # needs unicorn, capstone, pyelftools and one PlatformIO build
-python paper/analysis/aloha_sim.py                   # packet collisions between many nodes
+python -m simulation.bench.aloha_sim                 # packet collisions between many nodes
 ```
 
 ## Firmware

@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT))
 from paper_q1.link_budget_eval import compute_lora_airtime_ms
 
 PERIOD_S, HORIZON_S, JITTER = 300., 86400., .1
-OUT = ROOT / "paper/results/aloha_sim.json"
+OUT = ROOT / "simulation/bench/results/aloha_sim.json"
 
 
 def resolve(starts, power, channels, airtime_s, capture_db=None):
@@ -94,10 +94,9 @@ def plot(rows):
         ax.grid(axis="y", alpha=.2)
     axes[0].set_ylabel("Delivery (%)")
     axes[0].legend(frameon=False, loc="lower left", fontsize=8)
-    dest = ROOT / "paper/figs"
+    dest = OUT.parent
     dest.mkdir(exist_ok=True)
-    fig.savefig(dest/"fig_aloha.png", dpi=240)
-    fig.savefig(dest/"fig_aloha.pdf", metadata={"CreationDate": None})
+    fig.savefig(dest/"aloha_sim.png", dpi=150)
     plt.close(fig)
 
 

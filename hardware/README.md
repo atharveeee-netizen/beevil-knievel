@@ -45,3 +45,8 @@ same chip and code. Test one link before buying more.
 | PDM microphone data, clock (optional) | the core's `PIN_PDM_DIN`, `PIN_PDM_CLK`: set them for your module |
 
 `enclosure/` holds a printable case. It has not been tested for water, heat or bees.
+
+## Picture of the gateway
+
+`docs/figures/beevil_knievel_gateway_hardware.jpg` shows the Raspberry Pi with the Waveshare HAT. It is the
+only photograph of our hardware. Photographer: to be confirmed. No node has been on a hive.

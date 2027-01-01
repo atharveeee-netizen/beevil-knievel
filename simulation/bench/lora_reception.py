@@ -23,7 +23,7 @@ HERE = Path(__file__).parent
 BW, NOISE_FIGURE = 125e3, 6.0
 FLOOR = -174 + 10 * np.log10(BW) + NOISE_FIGURE
 FRAME = 36
-# link budget of paper/main.tex: transmit power, antennas, cable and hive-body losses
+# link budget, all assumed: transmit power, antennas, cable and hive-body losses
 FIXED_DB = 14 + 2.15 - 0.5 - 8.7 + 3 - 1
 H_NODE, H_GATEWAY, FREQ = 0.5, 4.0, 865.0625e6
 PACKETS = 20000

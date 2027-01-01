@@ -43,7 +43,7 @@ inline float warmest_probe(const int16_t t[5]) {
 }
 
 // Next report: the period plus an independent offset of up to 10 % either way, so two nodes
-// that collide once do not collide for ever (paper/analysis/aloha_sim.py).
+// that collide once do not collide for ever (simulation/bench/aloha_sim.py).
 inline uint32_t jittered_ms(uint32_t period_ms, uint32_t random32) {
     const uint32_t span = period_ms / 5;
     return period_ms - span / 2 + (span ? random32 % (span + 1) : 0);

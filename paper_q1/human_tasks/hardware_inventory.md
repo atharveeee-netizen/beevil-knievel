@@ -1,6 +1,6 @@
 # Hardware Inventory Declaration
 **Purpose:** Record physical, working hardware currently in possession for the Beevil Knievel research artifact.  
-**Rule:** Only list components that physically exist, are wired up, and are verified operational. The manuscript may only claim what is documented here.
+**Rule:** Only list components that physically exist, are wired up, and are verified operational. A paper may only claim what is documented here.
 
 ---
 

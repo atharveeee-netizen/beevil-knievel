@@ -74,9 +74,8 @@ static const float TILT_TAMPER_THRESHOLD_DEG  = 15.0f;
  * Telemetry Transmission Timing
  * Units: Milliseconds (ms)
  * Rationale:
- *   - Nominal Field Interval: 300,000 ms (5 minutes). Battery life is NOT established for this build: it has no
- *     sleep mode yet. The paper/ energy budget (2600 mAh cell, 2 %/month self-discharge) models 181 days with
- *     continuous CO2 sensing, 545 days with CO2 duty-cycled to 30 minutes and 728 days without CO2. Replace
+ *   - Nominal Field Interval: 300,000 ms (5 minutes). Battery life has not been measured. The estimate in
+ *     simulation/bench/battery_life.py rests on an assumed sleep current. Replace it
  *     with a measured value once paper_q1/human_tasks/02 has been run.
  *   - Benchmark Interval: 5,000 ms (5 seconds) used for automated lab testing and demonstration.
  */
