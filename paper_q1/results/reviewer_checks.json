@@ -1,0 +1,591 @@
+{
+ "provenance": "REAL_PUBLIC_DATASET, MSPB",
+ "count": {
+  "target": "frames covered by bees",
+  "mean": 21.0,
+  "sd": 7.1,
+  "mean_absolute_error": {
+   "climate": {
+    "ridge": 3.89,
+    "forest": 3.18,
+    "boosting": 3.31,
+    "median": {
+     "value": 3.3072,
+     "ci95": [
+      3.0211,
+      3.6022
+     ]
+    }
+   },
+   "climate_bands": {
+    "ridge": 3.86,
+    "forest": 3.1,
+    "boosting": 3.25,
+    "median": {
+     "value": 3.2539,
+     "ci95": [
+      2.9612,
+      3.5471
+     ]
+    }
+   },
+   "round": {
+    "ridge": 4.5,
+    "forest": 4.32,
+    "boosting": 4.32,
+    "median": {
+     "value": 4.3177,
+     "ci95": [
+      3.7012,
+      5.0102
+     ]
+    }
+   },
+   "bins": {
+    "ridge": 4.43,
+    "forest": 4.68,
+    "boosting": 4.73,
+    "median": {
+     "value": 4.6785,
+     "ci95": [
+      4.2119,
+      5.153
+     ]
+    }
+   },
+   "bands": {
+    "ridge": 5.51,
+    "forest": 4.89,
+    "boosting": 5.2,
+    "median": {
+     "value": 5.2027,
+     "ci95": [
+      4.6453,
+      5.7753
+     ]
+    }
+   },
+   "training_mean": {
+    "median": {
+     "value": 5.8286,
+     "ci95": [
+      5.266,
+      6.44
+     ]
+    }
+   }
+  },
+  "contrasts": {
+   "climate_bands_minus_climate": {
+    "value": -0.0533,
+    "ci95": [
+     -0.214,
+     0.1068
+    ]
+   },
+   "round_minus_climate": {
+    "value": 1.0105,
+    "ci95": [
+     0.4297,
+     1.7066
+    ]
+   },
+   "bands_minus_round": {
+    "value": 0.885,
+    "ci95": [
+     0.2927,
+     1.3947
+    ]
+   }
+  }
+ },
+ "cutoff": {
+  "16": {
+   "strong": 226,
+   "weak": 67,
+   "climate": {
+    "macro_f1": {
+     "value": 0.859,
+     "ci95": [
+      0.8083,
+      0.8927
+     ]
+    },
+    "auroc": {
+     "value": 0.9607,
+     "ci95": [
+      0.9413,
+      0.9763
+     ]
+    }
+   },
+   "climate_bands": {
+    "macro_f1": {
+     "value": 0.8484,
+     "ci95": [
+      0.7992,
+      0.8857
+     ]
+    },
+    "auroc": {
+     "value": 0.9502,
+     "ci95": [
+      0.9215,
+      0.9718
+     ]
+    }
+   },
+   "round": {
+    "macro_f1": {
+     "value": 0.7316,
+     "ci95": [
+      0.673,
+      0.7863
+     ]
+    },
+    "auroc": {
+     "value": 0.8387,
+     "ci95": [
+      0.7723,
+      0.923
+     ]
+    }
+   },
+   "bins": {
+    "macro_f1": {
+     "value": 0.7795,
+     "ci95": [
+      0.7085,
+      0.8377
+     ]
+    },
+    "auroc": {
+     "value": 0.8589,
+     "ci95": [
+      0.793,
+      0.9177
+     ]
+    }
+   },
+   "bands": {
+    "macro_f1": {
+     "value": 0.7092,
+     "ci95": [
+      0.6513,
+      0.7581
+     ]
+    },
+    "auroc": {
+     "value": 0.7832,
+     "ci95": [
+      0.723,
+      0.8497
+     ]
+    }
+   },
+   "climate_bands_minus_climate_auroc": {
+    "value": -0.0105,
+    "ci95": [
+     -0.0248,
+     0.0015
+    ]
+   }
+  },
+  "18": {
+   "strong": 211,
+   "weak": 82,
+   "climate": {
+    "macro_f1": {
+     "value": 0.8583,
+     "ci95": [
+      0.8115,
+      0.8972
+     ]
+    },
+    "auroc": {
+     "value": 0.9466,
+     "ci95": [
+      0.9157,
+      0.9699
+     ]
+    }
+   },
+   "climate_bands": {
+    "macro_f1": {
+     "value": 0.8485,
+     "ci95": [
+      0.8054,
+      0.8885
+     ]
+    },
+    "auroc": {
+     "value": 0.9413,
+     "ci95": [
+      0.9128,
+      0.9667
+     ]
+    }
+   },
+   "round": {
+    "macro_f1": {
+     "value": 0.7531,
+     "ci95": [
+      0.7057,
+      0.8003
+     ]
+    },
+    "auroc": {
+     "value": 0.804,
+     "ci95": [
+      0.7366,
+      0.898
+     ]
+    }
+   },
+   "bins": {
+    "macro_f1": {
+     "value": 0.7771,
+     "ci95": [
+      0.7148,
+      0.8271
+     ]
+    },
+    "auroc": {
+     "value": 0.8641,
+     "ci95": [
+      0.8062,
+      0.9169
+     ]
+    }
+   },
+   "bands": {
+    "macro_f1": {
+     "value": 0.6793,
+     "ci95": [
+      0.631,
+      0.7236
+     ]
+    },
+    "auroc": {
+     "value": 0.7865,
+     "ci95": [
+      0.7221,
+      0.8454
+     ]
+    }
+   },
+   "climate_bands_minus_climate_auroc": {
+    "value": -0.0053,
+    "ci95": [
+     -0.0178,
+     0.0131
+    ]
+   }
+  },
+  "20": {
+   "strong": 194,
+   "weak": 99,
+   "climate": {
+    "macro_f1": {
+     "value": 0.8697,
+     "ci95": [
+      0.8231,
+      0.9076
+     ]
+    },
+    "auroc": {
+     "value": 0.9309,
+     "ci95": [
+      0.8932,
+      0.963
+     ]
+    }
+   },
+   "climate_bands": {
+    "macro_f1": {
+     "value": 0.8533,
+     "ci95": [
+      0.8138,
+      0.8934
+     ]
+    },
+    "auroc": {
+     "value": 0.933,
+     "ci95": [
+      0.8995,
+      0.9615
+     ]
+    }
+   },
+   "round": {
+    "macro_f1": {
+     "value": 0.7927,
+     "ci95": [
+      0.7455,
+      0.838
+     ]
+    },
+    "auroc": {
+     "value": 0.8338,
+     "ci95": [
+      0.776,
+      0.9133
+     ]
+    }
+   },
+   "bins": {
+    "macro_f1": {
+     "value": 0.7567,
+     "ci95": [
+      0.7016,
+      0.8057
+     ]
+    },
+    "auroc": {
+     "value": 0.84,
+     "ci95": [
+      0.7814,
+      0.8899
+     ]
+    }
+   },
+   "bands": {
+    "macro_f1": {
+     "value": 0.6836,
+     "ci95": [
+      0.6363,
+      0.7306
+     ]
+    },
+    "auroc": {
+     "value": 0.7716,
+     "ci95": [
+      0.7185,
+      0.826
+     ]
+    }
+   },
+   "climate_bands_minus_climate_auroc": {
+    "value": 0.0021,
+    "ci95": [
+     -0.0141,
+     0.0182
+    ]
+   }
+  },
+  "22": {
+   "strong": 138,
+   "weak": 155,
+   "climate": {
+    "macro_f1": {
+     "value": 0.7882,
+     "ci95": [
+      0.7466,
+      0.826
+     ]
+    },
+    "auroc": {
+     "value": 0.8584,
+     "ci95": [
+      0.8216,
+      0.9006
+     ]
+    }
+   },
+   "climate_bands": {
+    "macro_f1": {
+     "value": 0.7679,
+     "ci95": [
+      0.7309,
+      0.8121
+     ]
+    },
+    "auroc": {
+     "value": 0.8639,
+     "ci95": [
+      0.8322,
+      0.8999
+     ]
+    }
+   },
+   "round": {
+    "macro_f1": {
+     "value": 0.8236,
+     "ci95": [
+      0.7571,
+      0.8879
+     ]
+    },
+    "auroc": {
+     "value": 0.8613,
+     "ci95": [
+      0.8218,
+      0.918
+     ]
+    }
+   },
+   "bins": {
+    "macro_f1": {
+     "value": 0.6802,
+     "ci95": [
+      0.6292,
+      0.7236
+     ]
+    },
+    "auroc": {
+     "value": 0.7467,
+     "ci95": [
+      0.6837,
+      0.7967
+     ]
+    }
+   },
+   "bands": {
+    "macro_f1": {
+     "value": 0.611,
+     "ci95": [
+      0.5844,
+      0.6558
+     ]
+    },
+    "auroc": {
+     "value": 0.6923,
+     "ci95": [
+      0.6391,
+      0.748
+     ]
+    }
+   },
+   "climate_bands_minus_climate_auroc": {
+    "value": 0.0055,
+    "ci95": [
+     -0.0209,
+     0.0325
+    ]
+   }
+  },
+  "24": {
+   "strong": 113,
+   "weak": 180,
+   "climate": {
+    "macro_f1": {
+     "value": 0.7343,
+     "ci95": [
+      0.6886,
+      0.7825
+     ]
+    },
+    "auroc": {
+     "value": 0.814,
+     "ci95": [
+      0.7697,
+      0.8648
+     ]
+    }
+   },
+   "climate_bands": {
+    "macro_f1": {
+     "value": 0.7363,
+     "ci95": [
+      0.6958,
+      0.7739
+     ]
+    },
+    "auroc": {
+     "value": 0.8259,
+     "ci95": [
+      0.7859,
+      0.8702
+     ]
+    }
+   },
+   "round": {
+    "macro_f1": {
+     "value": 0.7404,
+     "ci95": [
+      0.674,
+      0.8059
+     ]
+    },
+    "auroc": {
+     "value": 0.8009,
+     "ci95": [
+      0.7619,
+      0.8531
+     ]
+    }
+   },
+   "bins": {
+    "macro_f1": {
+     "value": 0.6089,
+     "ci95": [
+      0.5589,
+      0.6495
+     ]
+    },
+    "auroc": {
+     "value": 0.6719,
+     "ci95": [
+      0.6124,
+      0.726
+     ]
+    }
+   },
+   "bands": {
+    "macro_f1": {
+     "value": 0.6225,
+     "ci95": [
+      0.5681,
+      0.6612
+     ]
+    },
+    "auroc": {
+     "value": 0.6507,
+     "ci95": [
+      0.6027,
+      0.7258
+     ]
+    }
+   },
+   "climate_bands_minus_climate_auroc": {
+    "value": 0.0119,
+    "ci95": [
+     -0.0178,
+     0.0411
+    ]
+   }
+  }
+ },
+ "gain": {
+  "offset_sd_db": 3.0,
+  "bins": {
+   "logistic": 0.7833,
+   "forest": 0.7084,
+   "boosting": 0.7299,
+   "mlp": 0.6568,
+   "svm": 0.7122,
+   "median": 0.7122
+  },
+  "floor8": {
+   "logistic": 0.7223,
+   "forest": 0.7252,
+   "boosting": 0.7241,
+   "mlp": 0.6763,
+   "svm": 0.7279,
+   "median": 0.7241
+  }
+ },
+ "steps": {
+  "steps": 43,
+  "up": 18,
+  "sensors": 24,
+  "still_5db_after_3_days": {
+   "steps": 36,
+   "sensors": 24
+  },
+  "still_10db_after_3_days": {
+   "steps": 36,
+   "sensors": 24
+  }
+ }
+}

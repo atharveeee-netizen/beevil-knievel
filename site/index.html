@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beevil Knievel: a honey bee hive monitor</title>
+<meta name="description" content="A low-cost sensor node and gateway for honey bee hives, and a study of which sensors help.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<h1>Beevil Knievel</h1>
+<p>A low-cost sensor node and gateway for honey bee hives, and a study of which sensors help. It is a student project at Rashtriya Raksha University, India.</p>
+<p><strong>The software runs on simulated data. No node has been in a hive yet.</strong></p>
+
+<h2>What the study found</h2>
+<p>We used public recordings from 53 hives in Qu&eacute;bec to ask which sensors can tell a strong colony from a weak one. Each model was tested only on hives it had not seen.</p>
+<table>
+<caption>Macro F1, where 1 is perfect. Guessing &ldquo;strong&rdquo; every time scores 0.40.</caption>
+<thead><tr><th scope="col">What the model is told</th><th scope="col" class="num">Score</th><th scope="col" class="num">95% interval</th></tr></thead>
+<tbody>
+<tr><td>Temperature and humidity</td><td class="num">0.87</td><td class="num">0.82 to 0.91</td></tr>
+<tr><td>Temperature, humidity and sound</td><td class="num">0.86</td><td class="num">0.82 to 0.90</td></tr>
+<tr><td>Only which inspection round it was</td><td class="num">0.79</td><td class="num">0.75 to 0.84</td></tr>
+<tr><td>Sound, with microphone gain removed</td><td class="num">0.69</td><td class="num">0.64 to 0.73</td></tr>
+</tbody>
+</table>
+<p>Adding a microphone gave no clear gain. On seven hives in Montr&eacute;al a year later, the temperature and humidity model scored 0.66, so the result is weaker on new sites.</p>
+
+<h2>What exists today</h2>
+<dl>
+<dt>Gateway and dashboard</dt><dd>Work with simulated hives.</dd>
+<dt>Sensor node</dt><dd>The firmware compiles. It reads temperature and humidity, warns when the nest cools, and sends readings by LoRa radio. It has not run on a board.</dd>
+<dt>Power use, radio range and field accuracy</dt><dd>Not measured.</dd>
+<dt>Parts for one node</dt><dd>About &#8377;6,340, without the antenna and cable glands. <a href="https://github.com/atharveeee-netizen/beevil-knievel/blob/main/hardware/bom.csv">Parts list</a></dd>
+</dl>
+
+<h2>The dashboard</h2>
+<figure>
+<img src="dashboard.png" width="900" height="450" alt="A table of six simulated hives with their state, nest temperature, humidity and last reading. Hive 3 has a cooling alert and hive 6 has no signal.">
+<figcaption>Simulated hives. <a href="https://github.com/atharveeee-netizen/beevil-knievel#run-it">Run it yourself</a></figcaption>
+</figure>
+
+<h2>More</h2>
+<ul>
+<li><a href="https://github.com/atharveeee-netizen/beevil-knievel">Code and data</a></li>
+<li><a href="https://github.com/atharveeee-netizen/beevil-knievel/blob/main/LIMITATIONS.md">Known limits</a></li>
+</ul>
+<p>Atharve Dahima, Srajan Mishra and Vishal Sharma. Data: <a href="https://doi.org/10.1038/s41597-024-03695-1">MSPB</a> (CC BY-NC 4.0) and <a href="https://doi.org/10.1038/s41597-025-04869-1">UrBAN</a> (CC BY 4.0).</p>
+</main>
+</body>
+</html>

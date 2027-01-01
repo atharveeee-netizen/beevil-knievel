@@ -22,7 +22,7 @@ def v1(hive=1):
 @pytest.mark.parametrize("frame", [v1(), v2()])
 @pytest.mark.parametrize("tail,rssi", [(b"", None), (bytes([200]), -56), (bytes([180]), -76)])
 def test_formats(frame, tail, rssi):
-    assert sorted(rx.UART_BURST_FORMATS) == [33, 34, 36, 37]
+    assert sorted(rx.UART_BURST_FORMATS) == [33, 34, 36, 37, 56, 57]
     f = rx.UartPacketFramer()
     assert f.frame_from_burst(frame+tail) == (frame, rssi)
     assert f.stats.bursts_ok == 1 and not f.stats.bursts_rejected
@@ -51,8 +51,8 @@ def test_random_bursts():
         b = rng.choice([v1(), v2(seq=rng.randrange(65536)), rng.randbytes(rng.randrange(257)),
                         v2()+rng.randbytes(1), v1()+rng.randbytes(1)])
         result = f.frame_from_burst(b)
-        assert bool(result) == (len(b) in (33,34,36,37))
-        if result:
+        assert bool(result) == (len(b) in (33,34,36,37,56,57))
+        if result and len(result[0]) != 56:
             assert rx.unpack_lora_payload(result[0]) is not None
     assert f.stats.bursts_ok + f.stats.bursts_rejected == 6000
 

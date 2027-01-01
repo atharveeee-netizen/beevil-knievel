@@ -1,8 +1,9 @@
 # Protocol HT-03: Conducted LoRa Packet Error Rate (PER) vs. Attenuation Bench Test
 
-> **Status (2026-11-15): tooling incomplete.** `paper_q1.bench_tools.run_conducted_sweep` does not exist yet (`parse_lora_per` does), and the firmware has no radio driver, so a transmit harness is needed first.
->
-> **Receiver note.** The deployed gateway is an Ebyte E22-900T22S UART module (`docs/HARDWARE_ARCHITECTURE.md`), not an SX1302 concentrator. A sweep with the SX1302 characterises the node transmitter and that receiver only. Repeat it with the deployed E22 gateway, or state which receiver was used. That run is also the first test of whether the E22 can receive the node's raw SX1262 frames at all, which is untested.
+> **Status (1 January 2027).** Nothing has been measured. Use two RAK4631 boards: the node with
+> `pio run -e bench` and the receiver with `pio run -e receiver`. `tools/bench_log.py radio` counts sent and
+> received packets. First prove one link at two metres (step 4 of `docs/BENCH_DAY.md`). Where this page
+> mentions an SX1302 gateway, use the receiver board. It reports signal strength but not SNR.
 
 **Provenance Tag:** `REAL_BENCH_MEASUREMENT`  
 **Target Hardware:** RAK4631 LoRa node (Transmitter) + RAK2287/SX1302 Concentrator Gateway (Receiver).  
@@ -46,19 +47,19 @@
 1. Set initial total attenuation to **60 dB** (Received Power $\approx -46\text{ dBm}$).
 2. Run automated test sweep script:
    ```bash
-   python -m paper_q1.bench_tools.run_conducted_sweep --port-node COM4 --port-gw COM5 --sf 7
+   python -m tools.bench_log radio --port COM5 --receiver COM6 --board A --by "Your name" --attenuation 60 --reports 100
    ```
 3. For each attenuation step $A \in \{60, 70, 80, 90, 100, 110, 115, 120, 125, 128, 130, 132, 134, 136\}\text{ dB}$:
-   - Transmit $N = 100$ packets with 200 ms inter-packet guard interval.
+   - Transmit $N = 100$ packets, one every 5 seconds (about 8 minutes per step).
    - Gateway records: received packet count $N_{\text{rx}}$, RSSI, SNR, CRC errors.
    - Calculate PER: $\text{PER} = 1 - \frac{N_{\text{rx}}}{N}$.
-4. Save raw CSV log to `paper_q1/bench_raw/lora_conducted_per_sweep.csv`.
+4. Each run adds one line to `paper_q1/bench_raw/radio.csv`.
 
 ---
 
 ## 4. Ingestion & Analysis
 Run parsing script:
 ```bash
-python -m paper_q1.bench_tools.parse_lora_per --input paper_q1/bench_raw/lora_conducted_per_sweep.csv
+python -m paper_q1.bench_tools.parse_lora_per --input paper_q1/bench_raw/radio.csv
 ```
-This writes `paper_q1/results/measured_lora_per.json` with empirical sensitivity curves, which are combined with the analytical link-budget model in Section 9.4 of the manuscript.
+This writes `paper_q1/results/measured_lora_per.json` with empirical sensitivity curves, which are combined with the analytical link-budget model.

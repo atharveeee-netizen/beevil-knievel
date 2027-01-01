@@ -68,6 +68,7 @@ class Microphone {
     Acoustic dsp;
 public:
     static constexpr float SECONDS = 1.0f;
+    float level_db = NAN;  // sound power of the last capture over all bands, in dB with an arbitrary zero
     // One second of sound to the eight band bytes of the frame. False if the microphone is silent.
     bool capture(uint8_t bytes[8]) {
         dsp = Acoustic();
@@ -88,7 +89,10 @@ public:
         }
         PDM.end();
         float rel[8];
-        return dsp.finish(rel, bytes) > 1e-9f && !need;
+        const float power = dsp.finish(rel, bytes);
+        const bool ok = power > 1e-9f && !need;
+        level_db = ok ? 10 * log10f(power) : NAN;
+        return ok;
     }
 };
 volatile int Microphone::available_samples = 0;

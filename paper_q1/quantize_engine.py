@@ -45,7 +45,6 @@ def quantize_symmetric_int8(weights: np.ndarray) -> Tuple[np.ndarray, float]:
 def generate_c_header(
     mlp_weights: List[np.ndarray],
     mlp_biases: List[np.ndarray],
-    mlp_scales: List[float],
     scaler_mean: np.ndarray,
     scaler_scale: np.ndarray,
     header_path: Path
@@ -72,9 +71,7 @@ def generate_c_header(
         'extern "C" {',
         "#endif",
         "",
-        "// -----------------------------------------------------------------------------",
-        "// MODEL ARCHITECTURE & HYPERPARAMETERS (TinyML F0-MLP)",
-        "// -----------------------------------------------------------------------------",
+        "// Small network for the sound bands (TinyML F0-MLP)",
         f"#define TINYML_NUM_INPUTS       {num_inputs}",
         f"#define TINYML_MLP_LAYER1_NODES {l1_nodes}",
         f"#define TINYML_MLP_LAYER2_NODES {l2_nodes}",
@@ -204,7 +201,6 @@ def export_quantized() -> int:
     best_scaler = StandardScaler().fit(X_f0)
     final = make_edge_mlp().fit(best_scaler.transform(X_f0), y)
     best_weights, best_biases = final.coefs_, final.intercepts_
-    best_scales = [quantize_symmetric_int8(w)[1] for w in best_weights]
 
     for seed_key in ["seed_0", "seed_1", "seed_2"]:
         for f in splits_data["splits_by_seed"][seed_key]:
@@ -249,7 +245,6 @@ def export_quantized() -> int:
     generate_c_header(
         mlp_weights=best_weights,
         mlp_biases=best_biases,
-        mlp_scales=best_scales,
         scaler_mean=best_scaler.mean_,
         scaler_scale=best_scaler.scale_,
         header_path=header_path

@@ -1,0 +1,17 @@
+:root { color-scheme: light dark; --page: #fff; --text: #191919; --muted: #5f5f5f; --rule: #d9d9d9; }
+@media (prefers-color-scheme: dark) { :root { --page: #191919; --text: #efefef; --muted: #a6a6a6; --rule: #3d3d3d; } }
+body { margin: 0; background: var(--page); color: var(--text); font: 1.0625rem/1.6 system-ui, sans-serif; }
+main { max-width: 40rem; margin: 0 auto; padding: 2rem 1rem 3rem; }
+h1 { font-size: 1.75rem; margin: 0 0 .5rem; }
+h2 { font-size: 1.25rem; margin: 2.25rem 0 .5rem; }
+a { color: inherit; }
+table { width: 100%; border-collapse: collapse; }
+caption, figcaption { text-align: left; color: var(--muted); font-size: .9375rem; }
+caption { padding-bottom: .5rem; }
+th, td { text-align: left; padding: .4rem .75rem .4rem 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; padding-right: 0; padding-left: .75rem; }
+dt { font-weight: 600; margin-top: .75rem; }
+dd { margin: 0; }
+figure { margin: 0; }
+img { display: block; width: 100%; height: auto; border: 1px solid var(--rule); box-sizing: border-box; margin-bottom: .5rem; }
+ul { padding-left: 1.25rem; }

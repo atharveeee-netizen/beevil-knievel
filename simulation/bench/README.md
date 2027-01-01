@@ -11,7 +11,7 @@ No board was available, so these replace the measurements in `paper_q1/human_tas
 | How far does it reach? | The same, with a path-loss model and 6 dB shadowing | 90% delivery to about 2.2 km over open ground and 1.0 km with 50 m of orchard (SF7) | Terrain, real antennas |
 | What does calibration buy? | Virtual sensors within data-sheet limits | DS18B20 error (95% of readings) from 0.48 to 0.09 degrees C, TMP117 from 0.10 to 0.05 | Drift, bath errors |
 | How long does the battery last? | **Calculated**, every current drawn from a range | 390 to 560 days with CO2 every 30 minutes, 180 to 240 days with CO2 every 5 minutes | Everything not measured |
-| Do many nodes collide? | `paper/analysis/aloha_sim.py` | With fixed timing, 86 of 2,880 simulated node-days delivered nothing. With random offsets, none | Capture effects of a real receiver |
+| Do many nodes collide? | `aloha_sim.py` | With fixed timing, 86 of 2,880 simulated node-days delivered nothing. With random offsets, none | Capture effects of a real receiver |
 
 **Sleep current is not simulated.** A script can only return the number typed into it. The battery
 figure uses 3 to 30 uA as an assumption until a board has been measured.

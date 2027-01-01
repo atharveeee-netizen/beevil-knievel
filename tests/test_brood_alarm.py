@@ -4,7 +4,7 @@ import os
 import numpy as np
 import pytest
 
-from tests.host.build import brood_alarm, compiler
+from tests.host.build import ROOT, brood_alarm, compiler
 
 pytestmark = pytest.mark.skipif(compiler() is None and not os.getenv("BEE_REQUIRE_CMSIS"),
                                 reason="a gcc/g++ matching this Python is required")
@@ -52,3 +52,29 @@ def test_sampling_rate_does_not_change_the_answer():
 def test_sensor_fault_keeps_the_last_state():
     state, _ = brood_alarm([34.8, 12.0, np.nan, -9999.0, 200.0], 0.25)
     assert list(state) == [0, 2, 2, 2, 2]
+
+
+def warm_then_cool(seconds, drop_to):
+    """Readings every 5 s from a probe at 35 C that is then moved into cooler air or water."""
+    return np.r_[np.full(24, 35.0), np.full(int(seconds / 5), drop_to)]
+
+
+def test_bench_timing_of_a_seven_degree_drop():
+    """The real rule needs about half an hour. The demo build runs the same rule 60 times faster."""
+    def seconds_to_alarm(scale):
+        state, _ = brood_alarm(warm_then_cool(3600, 28.0), 5 / 3600 * scale)
+        return (np.argmax(state > 0) - 23) * 5
+    assert 25 * 60 < seconds_to_alarm(1) < 31 * 60
+    assert 20 <= seconds_to_alarm(60) <= 40
+
+
+def test_demo_build_stays_quiet_on_a_steady_probe():
+    rng = np.random.default_rng(3)
+    steady = 34.5 + 0.1 * rng.standard_normal(720)  # one hour, held at hand or bath temperature
+    assert not brood_alarm(steady, 5 / 3600 * 60)[0].any()
+
+
+def test_demo_speed_cannot_reach_a_field_node():
+    text = (ROOT / "firmware/config/algorithm_config.h").read_text(encoding="utf-8")
+    demo = text[text.index("#ifdef BEEVIL_DEMO_ALARM"):]
+    assert demo.index("#ifdef BEEVIL_FIELD_MODE") < demo.index("#error") < demo.index("ALARM_TIME_SCALE")

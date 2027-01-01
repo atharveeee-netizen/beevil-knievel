@@ -30,7 +30,6 @@ from sklearn.metrics import (
     f1_score,
     roc_auc_score,
     recall_score,
-    confusion_matrix,
     brier_score_loss
 )
 from sklearn.preprocessing import StandardScaler
@@ -38,11 +37,7 @@ from sklearn.preprocessing import StandardScaler
 from paper_q1.quantize_engine import make_edge_mlp
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-
-
-# -----------------------------------------------------------------------------
 # 0. PIPELINE SANITY VERIFICATION
-# -----------------------------------------------------------------------------
 def verify_pipeline_sanity(X_data: np.ndarray, y_data: np.ndarray, hives: np.ndarray, splits_data: Dict[str, Any]) -> bool:
     """
     Step 0 of Master Plan 8.1:
@@ -110,11 +105,7 @@ def verify_pipeline_sanity(X_data: np.ndarray, y_data: np.ndarray, hives: np.nda
         return False
     print("  [PASS] Hive-level label-shuffle test confirmed at chance level (0 leakage detected).")
     return True
-
-
-# -----------------------------------------------------------------------------
 # 2. MAIN TRAINING AND EVALUATION PIPELINE
-# -----------------------------------------------------------------------------
 def run_model_training(
     data_dir: Path = REPO_ROOT / "data",
     splits_dir: Path = REPO_ROOT / "paper_q1" / "splits",

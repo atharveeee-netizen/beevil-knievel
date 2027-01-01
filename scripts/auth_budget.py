@@ -16,5 +16,5 @@ if __name__ == "__main__":
                              tx_mj={str(ma):round(ms*ma*3.3/1000,3) for ma in [45,92]}))
     result = dict(provenance="ANALYTICAL_MODEL", assumed_voltage=3.3,
                   scope="TX at assumed 45 or 92 mA. Excludes compute and counter storage.", rows=rows)
-    (ROOT/"paper/results/auth_budget.json").write_text(json.dumps(result,indent=2)+"\n")
+    (ROOT/"simulation/bench/results/auth_budget.json").write_text(json.dumps(result,indent=2)+"\n")
     print(result)

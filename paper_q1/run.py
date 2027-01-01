@@ -1,24 +1,21 @@
 #!/usr/bin/env python3
 """
-paper_q1.run: Unified cross-platform CLI entrypoint for the Q1 journal pipeline.
+paper_q1.run: runs the steps of the study.
 
 Usage:
     python -m paper_q1.run <step>
 
 Available steps:
     setup       Verify environment, lockfile, directory scaffold
-    spec        Generate C headers, Python structs, and TeX spec from spec/beevil_spec.yaml
-    data        Download/ingest public datasets (D1–D4) into data/
-    audit       Run forensic data audit, confound matrix, and duplicate checks
+    spec        Write the C header and Python module from spec/beevil_spec.yaml
+    data        Download the public datasets into data/
+    audit       Describe the raw files, confounds and duplicates
     splits      Check the frozen splits (read only)
     features    Rebuild the inspection table and check the reference DSP on test tones
     train       Fit and score the benchmark models, write main_results.json
     quantize    Quantize the small network to INT8 and write its C header
     study       Run the microphone study (paper_q1/results/sensor_study.json, about 30 minutes)
     stats       Compare the benchmark models (corrected t-test, Friedman, bootstrap)
-    figures     Draw the benchmark, energy and link-budget figures
-    numbers     Write the numbers, tables and figures of both drafts
-    paper       Compile both drafts
     smoke       Quick (<2 min) end-to-end smoke test on offline fixtures and unit test suite
     all         Reproduce the complete pipeline from scratch
 """
@@ -43,10 +40,6 @@ if sys.platform == "win32":
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
-def get_repo_root() -> Path:
-    return REPO_ROOT
-
-
 def step_setup(args: argparse.Namespace) -> int:
     """Verify setup, environment, lockfile, and directory scaffolding."""
     print("=== [paper_q1] Step: setup ===")
@@ -54,7 +47,6 @@ def step_setup(args: argparse.Namespace) -> int:
         REPO_ROOT / "paper_q1" / "human_tasks",
         REPO_ROOT / "paper_q1" / "splits",
         REPO_ROOT / "paper_q1" / "results",
-        REPO_ROOT / "paper_q1" / "manuscript",
         REPO_ROOT / "paper_q1" / "data_tools",
         REPO_ROOT / "paper_q1" / "bench_raw",
         REPO_ROOT / "paper_q1" / "runs",
@@ -154,42 +146,6 @@ def step_stats(args: argparse.Namespace) -> int:
     return compute_statistics()
 
 
-def step_figures(args: argparse.Namespace) -> int:
-    """Generate publication figures from results JSON."""
-    print("=== [paper_q1] Step: figures ===")
-    from paper_q1.figure_engine import generate_all_figures
-    return generate_all_figures()
-
-
-def step_numbers(args: argparse.Namespace) -> int:
-    """Write the numbers, tables and figures of both drafts from their result files."""
-    print("=== [paper_q1] Step: numbers ===")
-    from paper_q1.sensor_paper import main as sensor_paper
-    from simulation.bench.paper_numbers import main as node_paper
-    sensor_paper()
-    node_paper()
-    return 0
-
-
-def step_paper(args: argparse.Namespace) -> int:
-    """Compile the sensors paper and the node manuscript."""
-    import shutil
-    import subprocess
-    print("=== [paper_q1] Step: paper ===")
-    step_numbers(args)
-    if not shutil.which("latexmk"):
-        print("  [ERROR] latexmk not found. Install a TeX distribution, or upload the folder to Overleaf.")
-        return 1
-    for folder in ("manuscript_leakage", "manuscript"):
-        done = subprocess.run(["latexmk", "-pdf", "-interaction=nonstopmode", "-halt-on-error", "main.tex"],
-                              cwd=REPO_ROOT / "paper_q1" / folder, capture_output=True, text=True, errors="replace")
-        print(f"  [{'OK' if done.returncode == 0 else 'ERROR'}] {folder}/main.pdf")
-        if done.returncode:
-            print(done.stdout[-1500:])
-            return 1
-    return 0
-
-
 def step_smoke(args: argparse.Namespace) -> int:
     """Quick (<2 min) end-to-end smoke test on environment and offline fixtures."""
     print("=== [paper_q1] Step: smoke ===")
@@ -200,7 +156,7 @@ def step_smoke(args: argparse.Namespace) -> int:
         return setup_rc
 
     # 2. Python Dependencies Check
-    print("  [1/4] Checking core Python libraries...")
+    print("  [1/3] Checking core Python libraries...")
     try:
         import numpy as np
         import scipy
@@ -217,7 +173,7 @@ def step_smoke(args: argparse.Namespace) -> int:
         return 1
 
     # 3. DSP Math Smoke Check (Hann window + real FFT + band energy integration)
-    print("  [2/4] Testing DSP mathematical pipeline...")
+    print("  [2/3] Testing DSP mathematical pipeline...")
     fs = 4000
     n_fft = 512
     t = np.arange(n_fft) / fs
@@ -234,14 +190,8 @@ def step_smoke(args: argparse.Namespace) -> int:
     assert rel_energy_200 > 0.4, f"Expected >40% energy in 200Hz band, got {rel_energy_200:.2f}"
     print(f"    DSP verification OK: 200 Hz relative band energy = {rel_energy_200:.3f}")
 
-    # 4. Numbers Macro Export Check
-    print("  [3/4] Testing numbers export generator...")
-    numbers_rc = step_numbers(args)
-    if numbers_rc != 0:
-        return numbers_rc
-
-    # 5. Unit Test Suite (pytest)
-    print("  [4/4] Running automated unit tests...")
+    # 4. Unit Test Suite (pytest)
+    print("  [3/3] Running automated unit tests...")
     import pytest
     pytest_args = ["tests/", "-q", "--maxfail=1"]
     pytest_rc = pytest.main(pytest_args)
@@ -268,8 +218,6 @@ def step_all(args: argparse.Namespace) -> int:
         step_quantize,
         step_stats,
         step_study,
-        step_figures,
-        step_paper,
     ]
     for fn in steps:
         rc = fn(args)
@@ -427,9 +375,6 @@ def main() -> int:
         "quantize": step_quantize,
         "study": step_study,
         "stats": step_stats,
-        "figures": step_figures,
-        "numbers": step_numbers,
-        "paper": step_paper,
         "smoke": step_smoke,
         "readme": step_readme,
         "linkcheck": step_linkcheck,

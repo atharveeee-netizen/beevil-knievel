@@ -1,8 +1,8 @@
-name: IEEE-HART Engineering CI & Verification Pipeline
+name: Checks
 
 on:
   push:
-    branches: [ main, "fix/*" ]
+    branches: [ main ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
@@ -13,10 +13,10 @@ concurrency:
 
 jobs:
   python_and_ml_verification:
-    name: Python Tests & Model Verification
+    name: Python tests and simulations
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Repository
+      - name: Check out
         uses: actions/checkout@v4
 
       - name: Set up Python 3.10
@@ -26,47 +26,30 @@ jobs:
           cache: 'pip'
           cache-dependency-path: 'requirements-lock.txt'
 
-      - name: Install Python Dependencies
+      - name: Install packages
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements-lock.txt
 
-      - name: Repository Hygiene Audit
-        run: |
-          echo "Checking for accidental tracked build artifacts..."
-          ILLEGAL_FILES=$(git ls-files | grep -E '\.elf$|\.map$|\.pyc$|\.pyo$|__pycache__' || true)
-          if [ -n "$ILLEGAL_FILES" ]; then
-            echo "❌ Repository Hygiene Violation: Found tracked build artifacts:"
-            echo "$ILLEGAL_FILES"
-            exit 1
-          fi
-          echo "✅ Repository hygiene audit passed: No forbidden binaries tracked."
+      - name: No build output in the repository
+        run: "! git ls-files | grep -E '\\.(elf|map|pyc|pyo)$|__pycache__'"
 
       - name: Fetch pinned DSP sources for the host tests
         run: bash scripts/fetch_cmsis_dsp.sh
 
-      - name: Execute Full Pytest Test Suite
+      - name: Tests
         env:
           BEE_REQUIRE_CMSIS: "1"
-        run: |
-          echo "Running unit and gateway integration tests..."
-          pytest tests/ -v
+        run: pytest tests/ -v
 
-      - name: Reproduce host parity and simulation reports
+      - name: DSP comparison and radio simulations
         run: |
           python scripts/host_parity_report.py
-          python paper/analysis/aloha_sim.py
+          python -m simulation.bench.aloha_sim
           python scripts/auth_budget.py
 
-      - name: Execute TinyML Stress Test Benchmark
-        run: |
-          echo "Verifying TinyML Feature Classifier on Synthetic Fixture Suite..."
-          python "TinyML Model/run_stress_test_benchmark.py"
-
-      - name: Execute Q1 Journal Pipeline Smoke Test
-        run: |
-          echo "Verifying paper_q1 smoke verification on offline fixtures..."
-          python -m paper_q1.run smoke
+      - name: Smoke test of the study
+        run: python -m paper_q1.run smoke
 
       - name: Frozen folds, simulations and generated files
         run: |
@@ -74,11 +57,9 @@ jobs:
           python -m simulation.bench.battery_life
           python -m simulation.bench.temperature_calibration
           python -m paper_q1.spec_generator
-          python -c "from paper_q1.sensor_paper import *; import json; d = json.loads(RESULT.read_text()); macros(d); tables(d)"
-          python -m simulation.bench.paper_numbers
-          git diff --exit-code -- firmware/config/beevil_spec_gen.h gateway/beevil_spec.py paper_q1/manuscript/sim_numbers.tex 'paper_q1/manuscript_leakage/*.tex' || { echo "::error::Generated files are stale. Run: python -m paper_q1.run numbers"; exit 1; }
+          git diff --exit-code -- firmware/config/beevil_spec_gen.h gateway/beevil_spec.py || { echo "::error::Generated files are stale. Run: python -m paper_q1.run spec"; exit 1; }
 
-      - name: Documented Commands And Paths Exist
+      - name: Commands and paths in the documents exist
         run: python scripts/check_doc_refs.py
 
   firmware_build:
@@ -95,4 +76,4 @@ jobs:
           key: pio-${{ hashFiles('platformio.ini') }}
       - run: pip install platformio
       - run: bash scripts/fetch_cmsis_dsp.sh
-      - run: pio run -e bench -e field -e field_sound -e receiver
+      - run: pio run -e bench -e demo -e field -e bench_sound -e field_sound -e receiver

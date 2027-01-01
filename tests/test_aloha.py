@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from paper.analysis.aloha_sim import resolve, simulate, analytic, pdr_stats, compute_lora_airtime_ms
+from simulation.bench.aloha_sim import resolve, simulate, analytic, pdr_stats, compute_lora_airtime_ms
 
 
 def test_airtime():

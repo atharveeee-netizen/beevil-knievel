@@ -40,3 +40,8 @@ extern "C" int fields(float t, float rh, float probe, int* out) {
 }
 extern "C" unsigned jitter(unsigned period, unsigned r) { return bee::jittered_ms(period, r); }
 extern "C" unsigned bridge(const uint8_t* f, unsigned n, float rssi, uint8_t* out) { return unsigned(bee::bridge_packet(f, n, rssi, out)); }
+#include "../../firmware/lib/bee_node/sign.h"
+extern "C" void sign(const uint8_t* f, uint64_t counter, const uint8_t* key, uint8_t* out) { bee::sign_frame(f, counter, key, out); }
+extern "C" void sha256(const uint8_t* p, unsigned n, uint8_t* out) { bee::Sha256 s; s.add(p, n); s.finish(out); }
+extern "C" int parse_key(const char* hex, uint8_t* out) { return bee::parse_key(hex, out); }
+extern "C" float warmest(const int16_t* t) { return bee::warmest_probe(t); }

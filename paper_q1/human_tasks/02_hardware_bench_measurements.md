@@ -1,6 +1,9 @@
 # Protocol HT-02: Hardware Bench Power & Cycle-Count Measurements
 
-> **Status (2026-11-15): tooling incomplete.** `firmware/src/bench_power_harness.ino` does not exist yet. It must be written before this protocol can run: it has to implement sleep, sensor-rail gating and a transmit step at SF7 and SF10, because `firmware/src/main.cpp` busy-polls and never sleeps. The directory `paper_q1/bench_raw/` must be created by whoever runs the test. `paper_q1.bench_tools.parse_ppk2` exists. The SF10 airtime is 493.57 ms (computed by `link_budget_eval.py`); an earlier revision of this protocol said 411.65 ms, which was wrong.
+> **Status (1 January 2027).** Nothing has been measured. The field build (`pio run -e field`) now sleeps
+> between reports, switches the sensor supply and transmits, so sleep current and the energy of one
+> report can be measured with it: see step 6 of `docs/BENCH_DAY.md`. Separate numbers for the microphone,
+> the transform and the model need a build that marks each phase on a pin. That build does not exist.
 
 **Provenance Tag:** `REAL_BENCH_MEASUREMENT`  
 **Target Hardware:** RAKwireless WisBlock RAK4631 (Nordic nRF52840 MCU @ 64 MHz + Semtech SX1262 LoRa transceiver), RAK5005-O baseboard.  
@@ -44,14 +47,9 @@
 
 ## 3. Step-by-Step Bench Protocol
 
-### Step 3.1: Flash Bench Firmware Test Harness
-Flash `firmware/src/bench_power_harness.ino` (or compile via PlatformIO `pio run -e rak4631 -t upload`).
-The harness repeats a 5-phase cycle every 10 seconds:
-- Phase 0: System Sleep (5.0 seconds). Digital pin LOW.
-- Phase 1: Active Microphone DMA + FIR Lowpass (50 ms). Digital pin HIGH.
-- Phase 2: Active CMSIS-DSP 512-pt FFT + Band Integration (20 ms). Digital pin HIGH.
-- Phase 3: Active TinyML INT8 Inference (5 ms). Digital pin HIGH.
-- Phase 4: LoRa TX 36-byte Frame v2 at SF7, +14 dBm (~77 ms). Digital pin HIGH.
+### Step 3.1: Flash the field build
+`pio run -e field -t upload`. It reports at power-up and then about every five minutes, with a random
+offset of up to 10 percent. Between reports the processor, the radio and the sensor supply are off.
 
 ### Step 3.2: PPK2 Data Logging
 1. Launch **nRF Connect for Desktop** -> **Power Profiler**.
@@ -61,28 +59,21 @@ The harness repeats a 5-phase cycle every 10 seconds:
    - Output voltage: **3300 mV**
    - Enable digital inputs: **D0 (Trigger)**
    - Sample rate: **100,000 samples/sec**
-4. Click **Start**. Let the device execute at least 10 complete cycles (100 seconds).
+4. Click **Start**. Record at least three reports (about 15 minutes).
 5. Stop logging and export CSV to:
-   `paper_q1/bench_raw/ppk2_power_profile_20261023.csv`
+   `paper_q1/bench_raw/ppk2_field_build.csv`
 
-### Step 3.3: DWT Cycle Count Readout
-1. Open serial monitor at 115200 baud on nRF52840 native CDC USB.
-2. The harness outputs cycle counts measured via `DWT->CYCCNT`:
-   ```
-   [DWT] FIR_4x_Decimate: 14230 cycles (222.3 us)
-   [DWT] CMSIS_RFFT_512:  8190 cycles (128.0 us)
-   [DWT] Band_Energy_8:   1940 cycles (30.3 us)
-   [DWT] TinyML_INT8_MLP: 2450 cycles (38.3 us)
-   [DWT] Total_DSP_TinyML: 26810 cycles (418.9 us)
-   ```
-3. Save terminal log to `paper_q1/bench_raw/dwt_cycles_log.txt`.
+### Step 3.3: Processor time
+Not possible yet: no build reads the cycle counter. An earlier version of this page showed example
+cycle counts here. They were never measured and have been removed. Estimates from an emulator are in
+`simulation/bench/README.md`.
 
 ---
 
 ## 4. Automated Parsing & Ingestion
 Run the automated ingestion script once the CSV is placed in `paper_q1/bench_raw/`:
 ```bash
-python -m paper_q1.bench_tools.parse_ppk2 --input paper_q1/bench_raw/ppk2_power_profile_20261023.csv
+python -m paper_q1.bench_tools.parse_ppk2 --input paper_q1/bench_raw/ppk2_field_build.csv
 ```
 This script computes mean current, peak current, duration, and energy per phase:
 - $E_{\text{sleep}} = V \cdot I_{\text{sleep}} \cdot t_{\text{sleep}}$
@@ -90,4 +81,3 @@ This script computes mean current, peak current, duration, and energy per phase:
 - $E_{\text{tx}} = V \cdot I_{\text{tx}} \cdot t_{\text{tx}}$
 - $E_{\text{cycle}} = E_{\text{sleep}} + E_{\text{dsp}} + E_{\text{tx}}$
 Outputs: `paper_q1/results/measured_power_bench.json`.
-Macro generation will read these values automatically into `numbers.tex`.

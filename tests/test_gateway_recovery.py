@@ -1,5 +1,4 @@
 """Crash the actual ingestion process at transaction boundaries on disposable WAL files."""
-import asyncio
 import multiprocessing as mp
 import os
 import sqlite3
@@ -31,7 +30,7 @@ def child(db, phase, ready):
 
     server.get_db = connection
     payload = server.TelemetryPayload(**unpack_lora_payload(v2_frame(seq=33, brood=2900)))
-    asyncio.run(server.ingest_telemetry(payload, BackgroundTasks()))
+    server.ingest_telemetry(payload, BackgroundTasks())
     if phase == "AFTER":
         ready.set()
         time.sleep(60)

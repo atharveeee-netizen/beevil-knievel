@@ -1,6 +1,6 @@
 {
   "title": "Beevil Knievel: Honey bee colony monitoring and a study of what a hive microphone adds",
-  "description": "Code, results and drafts: a study of climate and sound sensors for colony strength on the public MSPB dataset (293 inspections, 53 hives), gateway software tested with simulated frames, and node firmware that compiles but has not been run on hardware.",
+  "description": "Code and results: a study of climate and sound sensors for colony strength on the public MSPB dataset (293 inspections, 53 hives), gateway software tested with simulated frames, and node firmware that compiles but has not been run on hardware.",
   "creators": [
     {
       "name": "Dahima, Atharve",

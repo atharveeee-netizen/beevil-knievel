@@ -38,7 +38,6 @@ def _bin_to_band() -> list[int]:
 
 BIN_TO_BAND = _bin_to_band()
 MEASURED_BANDS = sorted(set(BIN_TO_BAND))
-EMPTY_BANDS = [b for b in range(8) if b not in MEASURED_BANDS]
 
 
 def band_levels(db: np.ndarray) -> np.ndarray:
